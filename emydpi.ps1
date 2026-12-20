@@ -1,32 +1,46 @@
-# EMYDPI v1.4.0 - Discord ve Roblox icin DPI/DNS atlatma
+﻿# EMYDPI v2.0.0 - Discord ve Roblox için yerel DPI/DNS atlatma
 # https://github.com/yigitislamoglu/EMYDPI  (MIT)
-# 1) hosts: secilen servislerin alan adlari -> 127.0.0.1
-# 2) emydpi-proxy: 127.0.0.1:443'te dinler, gercek IP'yi DoH ile bulur,
-#    TLS ClientHello'yu bolerek DPI'yi atlatir. Diger trafige dokunmaz.
+# 1) hosts     : seçilen servislerin alan adları -> 127.0.0.1
+# 2) DNS kuralı: sadece bu servislerin DNS sorguları EMYDPI'ye gelir, cevap şifreli DNS'ten (önce Cloudflare) verilir
+# 3) proxy     : 127.0.0.1:443'te dinler, ClientHello'yu operatörün okuyamayacağı şekilde gönderir
+# Diğer sitelere, programlara ve bilgisayarın DNS ayarına dokunmaz.
 
 param(
-    [ValidateSet('install', 'uninstall', 'start', 'stop', 'status', 'statusjson', 'log')]
+    [ValidateSet('install', 'uninstall', 'start', 'stop', 'status', 'statusjson', 'test', 'log')]
     [string]$Action = 'status',
-    # auto: internet saglayicisina uygun bolme yontemini kendisi bulur. Digerleri tek yontemi zorlar.
-    [ValidateSet('auto', 'oob', 'oob2', 'tlsrec', 'recfrag', 'multi', 'frag')]
+    # auto: hattına uyan yöntemi kendisi bulur. Diğerleri tek yöntemi zorlar.
+    [ValidateSet('auto', 'oob2', 'oob', 'disorder', 'fake', 'fake8', 'fake3', 'mix', 'tlsrec', 'recfrag', 'multi', 'frag')]
     [string]$Mode = 'auto',
-    # Virgulle ayrilmis: Discord,Roblox. Bos birakilirsa mevcut kurulum (yoksa hepsi) kullanilir.
+    # Virgülle ayrılmış: Discord,Roblox. Boş bırakılırsa mevcut kurulum (yoksa hepsi) kullanılır.
     [string]$Services = '',
-    # Cakisan program bulunursa soru sorma (otomatik testler icin)
+    # Çakışan program bulunursa soru sorma
     [switch]$NoPrompt,
-    # Cakisan programlari sormadan durdur (arayuz onay aldiktan sonra kullanir)
+    # Çakışan programları sormadan durdur (arayüz onay aldıktan sonra kullanır)
     [switch]$StopConflicts
 )
 
+# Çıkış kodları: 0 tamam, 1 beklenmeyen hata, 2 hosts engellendi, 3 desteklenmeyen Windows, 4 port dolu,
+#                5 internet yok, 6 engel aşılamadı, 7 proxy başlamadı
 $ErrorActionPreference = 'Stop'
-$Dir       = Split-Path -Parent $MyInvocation.MyCommand.Path
-$ProxyPs1  = Join-Path $Dir 'emydpi-proxy.ps1'
-$LogFile   = Join-Path $Dir 'emydpi.log'
-$StateFile = Join-Path $Dir 'emydpi-strategy.txt'
-$TaskName  = 'EMYDPI'
-$HostsPath = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { }
+$Dir        = Split-Path -Parent $MyInvocation.MyCommand.Path
+$ProxyPs1   = Join-Path $Dir 'emydpi-proxy.ps1'
+$ProxyCs    = Join-Path $Dir 'emydpi-proxy.cs'
+$LogFile    = Join-Path $Dir 'emydpi.log'
+$StateFile  = Join-Path $Dir 'emydpi-strategy.txt'
+$DnsCache   = Join-Path $Dir 'emydpi-dns.txt'
+$ReportFile = Join-Path $Dir 'emydpi-rapor.txt'
+$TaskName   = 'EMYDPI'
+$DnsIp      = '127.53.53.53'      # yerel DNS adresi (127.0.0.1:53 kullanan programlarla çakışmasın diye)
+$HostsPath  = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+$HostsEnc   = [Text.Encoding]::GetEncoding(28591)   # baytları olduğu gibi korur
 $Begin = '# >>> EMYDPI BASLANGIC (otomatik - elle duzenlemeyin)'
 $End   = '# <<< EMYDPI BITIS'
+
+function Ok([string]$t)   { Write-Host "[+] $t" -ForegroundColor Green }
+function Info([string]$t) { Write-Host "[i] $t" -ForegroundColor Yellow }
+function Bad([string]$t)  { Write-Host "[!] $t" -ForegroundColor Red }
+function Step([string]$t) { Write-Host "# $t" -ForegroundColor Cyan }
 
 $ServiceDomains = [ordered]@{
     Discord = @(
@@ -39,9 +53,9 @@ $ServiceDomains = [ordered]@{
         'dl.discordapp.net', 'media.discordapp.net',
         'images-ext-1.discordapp.net', 'images-ext-2.discordapp.net',
         'discordcdn.com'
-        # Resim/dosya yukleme sunucusu (storage.googleapis.com) engelli degil: dogrudan gider, daha hizli
+        # Resim/dosya yükleme sunucusu (storage.googleapis.com) engelli değil: doğrudan gider, daha hızlı
     )
-    # rbxcdn.com engelli degil, eklenmedi. Oyun sunuculari (UDP) IP ile baglanir, engelli degil.
+    # rbxcdn.com engelli değil, eklenmedi. Oyun sunucuları (UDP) IP ile bağlanır, engelli değil.
     Roblox = @('roblox.com', 'ro.blox.com') + (@(
         'www', 'web', 'apis', 'apis.rcs', 'auth', 'users', 'accountsettings', 'accountinformation',
         'avatar', 'badges', 'catalog', 'chat', 'clientsettings', 'clientsettingscdn', 'contacts',
@@ -51,15 +65,50 @@ $ServiceDomains = [ordered]@{
         'translations', 'twostepverification', 'assetdelivery', 'assetgame', 'data', 'search',
         'followings', 'publish', 'metrics', 'lms', 'client-telemetry',
         'abtesting', 'adconfiguration', 'billing', 'setup', 'create', 'devforum', 'en.help',
-        'voice', 'captcha', 'usermoderation', 'gamepersistence', 'share', 'talent', 'corp', 'blog'
+        'voice', 'captcha', 'usermoderation', 'gamepersistence', 'share', 'talent', 'corp', 'blog',
+        'pulsar', 'silver', 'contentstore', 'chatmoderation', 'groupsmoderation', 'textfilter',
+        'gameinternationalization', 'engagementpayouts', 'economycreatorstats', 'midas', 'edge', 'events'
     ) | ForEach-Object { "$_.roblox.com" })
+}
+# DNS kuralı: bu adlar ve tüm alt alan adları
+$ServiceZones = @{
+    Discord = @('discord.com', 'discord.gg', 'discord.media', 'discord.co', 'discord.new', 'discord.gift',
+                'discord.dev', 'discordapp.com', 'discordapp.net', 'discordcdn.com')
+    Roblox  = @('roblox.com', 'ro.blox.com')
 }
 $AllServices = @($ServiceDomains.Keys)
 
+# ---------------- DNS kuralı (NRPT) ----------------
+function Get-DnsRules { @(Get-DnsClientNrptRule -ErrorAction SilentlyContinue | Where-Object { $_.Comment -eq 'EMYDPI' }) }
+
+function Remove-DnsRules {
+    Get-DnsRules | ForEach-Object { try { Remove-DnsClientNrptRule -Name $_.Name -Force -ErrorAction Stop } catch { } }
+}
+
+function Set-DnsRules([string[]]$svc) {
+    Remove-DnsRules
+    $ns = @($svc | ForEach-Object { $ServiceZones[$_] } | ForEach-Object { $_; ".$_" })
+    Add-DnsClientNrptRule -Namespace $ns -NameServers $DnsIp -Comment 'EMYDPI' -DisplayName ('EMYDPI:' + ($svc -join ',')) | Out-Null
+}
+
+# Kural gerçekten çalışıyor mu? hosts'ta olmayan bir alt alan adı sorulur.
+function Test-DnsRules([string[]]$svc) {
+    $name = 'emydpi-' + (Get-Random -Maximum 999999) + '.' + $ServiceZones[$svc[0]][0]
+    for ($i = 0; $i -lt 6; $i++) {
+        try { if (([Net.Dns]::GetHostAddresses($name) | ForEach-Object { "$_" }) -contains '127.0.0.1') { return $true } } catch { }
+        Start-Sleep -Milliseconds 500
+        Clear-DnsClientCache -ErrorAction SilentlyContinue
+    }
+    return $false
+}
+
+# ---------------- servisler ----------------
 function Get-InstalledServices {
     $m = [regex]::Match((Read-Hosts), '# Servisler: ([A-Za-z, ]+)')
     if ($m.Success) { return @($m.Groups[1].Value -split '\s*,\s*' | Where-Object { $_ }) }
     if (Hosts-Active) { return @('Discord') }   # v1.0.0 kurulumu
+    $r = Get-DnsRules | Select-Object -First 1
+    if ($r -and $r.DisplayName -match '^EMYDPI:(.+)$') { return @($Matches[1] -split ',') }
     return @()
 }
 
@@ -70,187 +119,42 @@ function Resolve-Services {
         $list = Get-InstalledServices
         if ($list.Count -eq 0) { $list = $AllServices }
     }
-    $bad = $list | Where-Object { $AllServices -notcontains $_ }
-    if ($bad) { throw "Bilinmeyen servis: $($bad -join ', '). Gecerli: $($AllServices -join ', ')" }
-    # sirayi koru
+    $wrong = $list | Where-Object { $AllServices -notcontains $_ }
+    if ($wrong) { throw "Bilinmeyen servis: $($wrong -join ', '). Geçerli: $($AllServices -join ', ')" }
     return @($AllServices | Where-Object { $list -contains $_ })
 }
 
 # ---------------- hosts ----------------
-function Read-Hosts { if (Test-Path $HostsPath) { [IO.File]::ReadAllText($HostsPath) } else { '' } }
+function Read-Hosts { if (Test-Path $HostsPath) { [IO.File]::ReadAllText($HostsPath, $HostsEnc) } else { '' } }
+function Hosts-Active { (Read-Hosts) -match [regex]::Escape($Begin) }
 
 function Remove-Block([string]$text) {
     $pattern = '(?s)\r?\n?' + [regex]::Escape($Begin) + '.*?' + [regex]::Escape($End) + '\r?\n?'
     return [regex]::Replace($text, $pattern, "`r`n").TrimEnd() + "`r`n"
 }
 
+# Yazabildiyse $true. Antivirüs engellerse $false.
 function Write-Hosts([string]$text) {
     $backup = "$HostsPath.emydpi.bak"
-    if (-not (Test-Path $backup)) { Copy-Item $HostsPath $backup -Force }
+    try { if ((Test-Path $HostsPath) -and -not (Test-Path $backup)) { Copy-Item $HostsPath $backup -Force } } catch { }
     try { (Get-Item $HostsPath).IsReadOnly = $false } catch { }
-    try {
-        [IO.File]::WriteAllText($HostsPath, $text, [Text.Encoding]::ASCII)
-    } catch [UnauthorizedAccessException] {
-        Write-Host ''
-        Write-Host '[!] hosts dosyasina yazma ENGELLENDI.' -ForegroundColor Red
-        $av = @()
-        try { $av = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct |
-                      Where-Object { $_.displayName -ne 'Windows Defender' } | ForEach-Object { $_.displayName }) } catch { }
-        if ($av.Count -gt 0) { Write-Host ("    Antivirus hosts dosyasini koruyor: {0}" -f ($av -join ', ')) -ForegroundColor Yellow }
-        Write-Host '    Cozum: antivirus korumasini birkac dakikaligina duraklatin, tekrar deneyin,' -ForegroundColor Yellow
-        Write-Host '    sonra korumayi geri acin. (Sadece kurulum/kaldirmada gerekir.)' -ForegroundColor Yellow
-        exit 2
-    }
-}
-
-function Hosts-Active { (Read-Hosts) -match [regex]::Escape($Begin) }
-
-# ---------------- proxy ----------------
-function Get-ProxyProcs {
-    @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
-      Where-Object { $_.CommandLine -like '*emydpi-proxy.ps1*' })
-}
-
-function Proxy-Running { @(Get-ProxyProcs).Count -gt 0 }
-
-function Stop-Proxy {
-    try { Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue } catch { }
-    Get-ProxyProcs | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force } catch { } }
-}
-
-function Start-Proxy {
-    Stop-Proxy
-    if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
-        Start-ScheduledTask -TaskName $TaskName
-    } else {
-        Start-Process conhost.exe -WindowStyle Hidden -ArgumentList (Get-ProxyArgs)
-    }
-    for ($i = 0; $i -lt 20; $i++) {
-        Start-Sleep -Milliseconds 500
-        if (Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 443 -State Listen -ErrorAction SilentlyContinue) {
-            Write-Host '[+] Proxy calisiyor (127.0.0.1:443).' -ForegroundColor Green
-            return $true
-        }
-    }
-    Write-Host '[!] Proxy baslamadi. Ayrintilar icin menude "Log" secenegine bakin.' -ForegroundColor Red
-    $busy = Get-NetTCPConnection -LocalPort 443 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($busy) {
-        $pn = (Get-Process -Id $busy.OwningProcess -ErrorAction SilentlyContinue).ProcessName
-        Write-Host "    443 portunu baska bir program kullaniyor: $pn (PID $($busy.OwningProcess))" -ForegroundColor Yellow
+    for ($i = 0; $i -lt 3; $i++) {
+        try { [IO.File]::WriteAllText($HostsPath, $text, $HostsEnc); return $true }
+        catch [UnauthorizedAccessException] { return $false }
+        catch [IO.IOException] { Start-Sleep -Milliseconds 400 }      # dosya o an kullanımda
     }
     return $false
 }
 
-# conhost --headless: Windows Terminal varsayilan olsa bile hic pencere acilmaz
-function Get-ProxyArgs {
-    "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$ProxyPs1`" -Mode $Mode"
+function Show-HostsBlocked {
+    Bad 'Windows hosts dosyasına yazılamadı.'
+    $av = @()
+    try { $av = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct |
+                  Where-Object { $_.displayName -ne 'Windows Defender' } | ForEach-Object { $_.displayName } | Select-Object -Unique) } catch { }
+    if ($av.Count) { Info ('Antivirüsün bu dosyayı koruyor: ' + ($av -join ', ')) }
 }
 
-function Register-Task {
-    $action    = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument (Get-ProxyArgs) -WorkingDirectory $Dir
-    $user      = "$env:USERDOMAIN\$env:USERNAME"
-    $trigger   = New-ScheduledTaskTrigger -AtLogOn -User $user
-    $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
-    $settings  = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries `
-                   -DontStopIfGoingOnBatteries -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
-    Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal `
-        -Settings $settings -Description 'EMYDPI - Discord/Roblox DPI atlatma proxy' -Force | Out-Null
-    Write-Host '[+] Oturum acilisinda otomatik baslatma ayarlandi.' -ForegroundColor Green
-}
-
-function Stop-Discord {
-    Get-Process -Name 'Discord', 'DiscordCanary', 'DiscordPTB', 'Update' -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -like "*Discord*" } | ForEach-Object { try { Stop-Process -Id $_.Id -Force } catch { } }
-}
-
-function Start-Discord {
-    # explorer uzerinden actiriyoruz ki Discord yonetici olarak degil, normal kullanici olarak calissin
-    $lnk = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Discord Inc\Discord.lnk'
-    if (Test-Path $lnk) { Start-Process explorer.exe -ArgumentList "`"$lnk`"" }
-    else { Write-Host '    Discord kisayolu bulunamadi, Discord''u kendiniz acin.' -ForegroundColor Yellow }
-}
-
-function Restart-Apps([string[]]$svc) {
-    if ($svc -contains 'Discord') {
-        Write-Host '[+] Discord yeniden baslatiliyor...' -ForegroundColor Green
-        Stop-Discord; Start-Sleep 1; Start-Discord
-    }
-    if ($svc -contains 'Roblox') {
-        $rb = @(Get-Process -Name 'RobloxPlayerBeta', 'RobloxStudioBeta' -ErrorAction SilentlyContinue)
-        if ($rb.Count -gt 0) { Write-Host '[i] Roblox acik: degisikligin gecerli olmasi icin Roblox''u kapatip yeniden acin.' -ForegroundColor Yellow }
-        else { Write-Host '[+] Roblox hazir: Roblox''u veya roblox.com''u acabilirsiniz.' -ForegroundColor Green }
-    }
-}
-
-# ---------------- on kontroller ----------------
-function Test-Windows {
-    $v = [Environment]::OSVersion.Version
-    if ($v.Major -lt 10 -or $v.Build -lt 17763) {
-        Write-Host ("[!] Bu Windows surumu desteklenmiyor ({0}). Windows 10 (1809 ve sonrasi) veya Windows 11 gerekli." -f $v) -ForegroundColor Red
-        exit 3
-    }
-    if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
-        Write-Host '[!] PowerShell kisitli modda (sirket/okul politikasi). EMYDPI bu bilgisayarda calisamaz.' -ForegroundColor Red
-        exit 3
-    }
-}
-
-# GoodbyeDPI, zapret vb. ayni anda calisirsa trafigi ikisi birden degistirir ve baglanti bozulur
-$ConflictPattern = 'goodbyedpi|zapret|winws|spoofdpi|byedpi|ciadpi|greentunnel|powertunnel|dpiscord|nodpi|dpi-?tunnel|windivert'
-
-function Get-Conflicts {
-    $list = @()
-    Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match $ConflictPattern } |
-        ForEach-Object { $list += [pscustomobject]@{ Kind = 'program'; Name = $_.ProcessName; Info = $_.Id } }
-    Get-CimInstance Win32_Service -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -match $ConflictPattern -or $_.DisplayName -match $ConflictPattern } |
-        ForEach-Object { $list += [pscustomobject]@{ Kind = 'servis'; Name = $_.Name; Info = $_.State } }
-    Get-CimInstance Win32_SystemDriver -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -match 'windivert' -and $_.State -eq 'Running' } |
-        ForEach-Object { $list += [pscustomobject]@{ Kind = 'surucu'; Name = $_.Name; Info = $_.State } }
-    return @($list)
-}
-
-function Resolve-Conflicts {
-    $c = @(Get-Conflicts)
-    if ($c.Count -eq 0) { Write-Host '[+] Cakisan DPI programi yok (GoodbyeDPI, zapret vb.).' -ForegroundColor Green; return }
-    Write-Host ''
-    Write-Host '[!] EMYDPI ile CAKISAN programlar bulundu:' -ForegroundColor Red
-    $c | ForEach-Object { Write-Host ("      - {0,-8} {1} ({2})" -f $_.Kind, $_.Name, $_.Info) -ForegroundColor Yellow }
-    Write-Host '    GoodbyeDPI, zapret, DPIscord ve benzerleri EMYDPI ile ayni anda calisamaz.' -ForegroundColor Yellow
-    Write-Host '    Kalici cozum: onlari tamamen KALDIRIN (GoodbyeDPI: service_remove.cmd,' -ForegroundColor Yellow
-    Write-Host '    zapret: service.bat > Remove Services), sonra EMYDPI''yi [1] ile tekrar kurun.' -ForegroundColor Yellow
-    if (-not $StopConflicts) {
-        if ($NoPrompt) { Write-Host '    Dokunulmadi. Baglanti sorunlari yasayabilirsiniz.' -ForegroundColor Yellow; return }
-        $ans = Read-Host '    Simdi durdurup otomatik baslamalarini kapatayim mi? (E/H)'
-        if ($ans -notmatch '^[EeYy]') { Write-Host '    Dokunulmadi. Baglanti sorunlari yasayabilirsiniz.' -ForegroundColor Yellow; return }
-    }
-    foreach ($x in $c) {
-        try {
-            switch ($x.Kind) {
-                'program' { Stop-Process -Id $x.Info -Force -ErrorAction Stop }
-                'servis'  { Stop-Service -Name $x.Name -Force -ErrorAction SilentlyContinue
-                            Set-Service -Name $x.Name -StartupType Disabled -ErrorAction Stop }
-                'surucu'  { sc.exe stop $x.Name | Out-Null }
-            }
-            Write-Host ("    [+] {0} durduruldu." -f $x.Name) -ForegroundColor Green
-        } catch { Write-Host ("    [!] {0} durdurulamadi: {1}" -f $x.Name, $_.Exception.Message) -ForegroundColor Red }
-    }
-}
-
-function Test-Port443 {
-    $own = @(Get-ProxyProcs | ForEach-Object { $_.ProcessId })
-    $busy = @(Get-NetTCPConnection -LocalPort 443 -State Listen -ErrorAction SilentlyContinue |
-              Where-Object { @('127.0.0.1', '0.0.0.0', '::') -contains $_.LocalAddress -and $own -notcontains $_.OwningProcess })
-    if ($busy.Count -eq 0) { return $true }
-    $b = $busy[0]
-    $pn = (Get-Process -Id $b.OwningProcess -ErrorAction SilentlyContinue).ProcessName
-    Write-Host ("[!] 443 portunu baska bir program kullaniyor: {0} (PID {1})." -f $pn, $b.OwningProcess) -ForegroundColor Red
-    Write-Host '    (XAMPP/Apache, IIS, VMware vb.) Bu programi kapatin veya portunu degistirin, sonra [1].' -ForegroundColor Yellow
-    return $false
-}
-
-# hosts'ta EMYDPI blogu disinda ayni alan adlari icin kayit (eski araclardan) varsa EMYDPI'yi ezer
+# hosts'ta EMYDPI bloğu dışında aynı alan adları için kayıt (eski araçlardan) varsa EMYDPI'yi ezer
 function Remove-ForeignEntries([string]$text, [string[]]$domains) {
     $set = @{}
     $domains | ForEach-Object { $set[$_.ToLower()] = 1 }
@@ -267,78 +171,263 @@ function Remove-ForeignEntries([string]$text, [string[]]$domains) {
     return @{ Text = ($out -join "`r`n"); Removed = $removed }
 }
 
-# ---------------- islemler ----------------
+# ---------------- proxy ----------------
+function Get-ProxyProcs {
+    @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
+      Where-Object { $_.CommandLine -like '*emydpi-proxy.ps1*' })
+}
+function Proxy-Running { @(Get-ProxyProcs).Count -gt 0 }
+
+function Stop-Proxy {
+    try { Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue } catch { }
+    Get-ProxyProcs | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force } catch { } }
+}
+
+# conhost --headless: Windows Terminal varsayılan olsa bile hiç pencere açılmaz
+function Get-ProxyArgs {
+    "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$ProxyPs1`" -Mode $Mode"
+}
+
+function Start-Proxy {
+    Stop-Proxy
+    if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) { Start-ScheduledTask -TaskName $TaskName }
+    else { Start-Process conhost.exe -WindowStyle Hidden -ArgumentList (Get-ProxyArgs) }
+    for ($i = 0; $i -lt 40; $i++) {
+        Start-Sleep -Milliseconds 500
+        if (Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 443 -State Listen -ErrorAction SilentlyContinue) {
+            Ok 'Proxy çalışıyor.'
+            return $true
+        }
+    }
+    Bad 'Proxy başlamadı.'
+    Info 'Antivirüsün PowerShell''i engelliyor olabilir. EMYDPI klasörünü antivirüsün güvenilenler listesine ekleyip tekrar dene.'
+    return $false
+}
+
+function Register-Task {
+    $act       = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument (Get-ProxyArgs) -WorkingDirectory $Dir
+    $user      = "$env:USERDOMAIN\$env:USERNAME"
+    $trigger   = New-ScheduledTaskTrigger -AtLogOn -User $user
+    $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+    $settings  = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries `
+                   -DontStopIfGoingOnBatteries -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
+    Register-ScheduledTask -TaskName $TaskName -Action $act -Trigger $trigger -Principal $principal `
+        -Settings $settings -Description 'EMYDPI - Discord/Roblox erişim proxy''si' -Force | Out-Null
+    Ok 'Bilgisayar açılınca kendiliğinden başlayacak.'
+}
+
+# ---------------- uygulamalar ----------------
+function Restart-Discord {
+    $folder = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Discord Inc'
+    $running = @(Get-Process -Name 'Discord', 'DiscordCanary', 'DiscordPTB' -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessName } | Select-Object -Unique)
+    Get-Process -Name 'Discord', 'DiscordCanary', 'DiscordPTB', 'Update' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -like '*Discord*' } | ForEach-Object { try { Stop-Process -Id $_.Id -Force } catch { } }
+    if ($running.Count -eq 0) { $running = @('Discord') }
+    Start-Sleep 1
+    $started = $false
+    foreach ($n in $running) {
+        $lnk = Join-Path $folder ((@{ Discord = 'Discord'; DiscordCanary = 'Discord Canary'; DiscordPTB = 'Discord PTB' }[$n]) + '.lnk')
+        # explorer üzerinden: Discord yönetici olarak değil, normal kullanıcı olarak açılsın
+        if (Test-Path $lnk) { Start-Process explorer.exe -ArgumentList "`"$lnk`""; $started = $true }
+    }
+    if ($started) { Ok 'Discord yeniden açılıyor.' } else { Info 'Discord uygulaması bulunamadı. Kuruluysa kendin aç, tarayıcıdan da girebilirsin.' }
+}
+
+function Restart-Apps([string[]]$svc) {
+    if ($svc -contains 'Discord') { Restart-Discord }
+    if ($svc -contains 'Roblox') {
+        if (@(Get-Process -Name 'RobloxPlayerBeta', 'RobloxStudioBeta' -ErrorAction SilentlyContinue).Count) {
+            Info 'Roblox açık: kapatıp yeniden aç.'
+        } else { Ok 'Roblox hazır, açabilirsin.' }
+    }
+}
+
+# ---------------- ön kontroller ----------------
+function Test-Windows {
+    $v = [Environment]::OSVersion.Version
+    if ($v.Major -lt 10 -or $v.Build -lt 17763) {
+        Bad "Bu Windows sürümü desteklenmiyor ($v). Windows 10 (1809 ve sonrası) veya Windows 11 gerekli."
+        exit 3
+    }
+    if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+        Bad 'PowerShell bu bilgisayarda kısıtlanmış (şirket/okul kuralı). EMYDPI burada çalışamaz.'
+        exit 3
+    }
+}
+
+# GoodbyeDPI, zapret vb. aynı anda çalışırsa trafiği ikisi birden değiştirir ve bağlantı bozulur
+$ConflictPattern = 'goodbyedpi|zapret|winws|spoofdpi|byedpi|ciadpi|greentunnel|powertunnel|dpiscord|nodpi|splitwire|dpi-?tunnel|windivert'
+
+function Get-Conflicts {
+    $list = @()
+    Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match $ConflictPattern } |
+        ForEach-Object { $list += [pscustomobject]@{ Kind = 'program'; Name = $_.ProcessName; Info = $_.Id } }
+    Get-CimInstance Win32_Service -ErrorAction SilentlyContinue |
+        Where-Object { ($_.Name -match $ConflictPattern -or $_.DisplayName -match $ConflictPattern) -and ($_.State -eq 'Running' -or $_.StartMode -ne 'Disabled') } |
+        ForEach-Object { $list += [pscustomobject]@{ Kind = 'servis'; Name = $_.Name; Info = $_.State } }
+    Get-CimInstance Win32_SystemDriver -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match 'windivert' -and $_.State -eq 'Running' } |
+        ForEach-Object { $list += [pscustomobject]@{ Kind = 'sürücü'; Name = $_.Name; Info = $_.State } }
+    return @($list)
+}
+
+function Resolve-Conflicts {
+    $c = @(Get-Conflicts)
+    if ($c.Count -eq 0) { Ok 'Çakışan program yok.'; return }
+    Bad ('Aynı işi yapan başka program çalışıyor: ' + (@($c | ForEach-Object { $_.Name } | Select-Object -Unique) -join ', '))
+    Info 'EMYDPI bunlarla aynı anda çalışamaz. Kalıcı çözüm onları kaldırmak.'
+    if (-not $StopConflicts) {
+        if ($NoPrompt) { Info 'Dokunulmadı, bağlantı sorunu yaşayabilirsin.'; return }
+        $ans = Read-Host '    Şimdi durdurup otomatik başlamalarını kapatayım mı? (E/H)'
+        if ($ans -notmatch '^[EeYy]') { Info 'Dokunulmadı, bağlantı sorunu yaşayabilirsin.'; return }
+    }
+    foreach ($x in $c) {
+        try {
+            switch ($x.Kind) {
+                'program' { if (Get-Process -Id $x.Info -ErrorAction SilentlyContinue) { Stop-Process -Id $x.Info -Force -ErrorAction Stop } }
+                'servis'  { Stop-Service -Name $x.Name -Force -ErrorAction SilentlyContinue
+                            Set-Service -Name $x.Name -StartupType Disabled -ErrorAction Stop }
+                'sürücü'  { sc.exe stop $x.Name | Out-Null }
+            }
+            Ok "$($x.Name) durduruldu."
+        } catch { Bad "$($x.Name) durdurulamadı: $($_.Exception.Message)" }
+    }
+}
+
+function Test-Port443 {
+    $own = @(Get-ProxyProcs | ForEach-Object { $_.ProcessId })
+    $busy = @(Get-NetTCPConnection -LocalPort 443 -State Listen -ErrorAction SilentlyContinue |
+              Where-Object { @('127.0.0.1', '0.0.0.0', '::') -contains $_.LocalAddress -and $own -notcontains $_.OwningProcess })
+    if ($busy.Count -eq 0) { return $true }
+    $pn = (Get-Process -Id $busy[0].OwningProcess -ErrorAction SilentlyContinue).ProcessName
+    Bad "443 portunu başka bir program kullanıyor: $pn (PID $($busy[0].OwningProcess))"
+    Info 'Bu programı kapat veya portunu değiştir, sonra tekrar dene. (XAMPP/Apache, IIS, VMware gibi programlar yapar.)'
+    return $false
+}
+
+# ---------------- bağlantı testi ----------------
+function Invoke-LineTest([string[]]$svc) {
+    Add-Type -Path $ProxyCs
+    return [EmyProxy]::Diagnose($LogFile, ($svc -join ','))
+}
+
+# ---------------- işlemler ----------------
 switch ($Action) {
     'install' {
         Test-Windows
-        Resolve-Conflicts
         $svc = Resolve-Services
         $domains = @($svc | ForEach-Object { $ServiceDomains[$_] })
+
+        Step 'Kontroller'
+        Resolve-Conflicts
+        Stop-Proxy
+        for ($i = 0; $i -lt 10 -and (Proxy-Running); $i++) { Start-Sleep -Milliseconds 300 }
+        if (-not (Test-Port443)) { exit 4 }
+
+        Step ('Yönlendirme: ' + ($svc -join ' ve '))
         $lines = @($domains | ForEach-Object { "127.0.0.1`t$_" })
         $cur = Read-Hosts
         $outside = Remove-ForeignEntries (Remove-Block $cur) $domains
         $m = [regex]::Match($cur, '(?s)' + [regex]::Escape($Begin) + '(.*?)' + [regex]::Escape($End))
         $curLines = @()
         if ($m.Success) { $curLines = @($m.Groups[1].Value -split "`r?`n" | Where-Object { $_ -like '127.0.0.1*' }) }
-        $alreadyOk = $m.Success -and $outside.Removed -eq 0 -and ((Get-InstalledServices) -join ',') -eq ($svc -join ',') -and
-                     (($curLines -join "`n") -eq ($lines -join "`n"))
-        if ($alreadyOk) {
-            Write-Host '[+] hosts zaten dogru, dokunulmadi (antivirus duraklatmaya gerek yok).' -ForegroundColor Green
+        $sameSvc = $m.Success -and ([regex]::Match($cur, '# Servisler: ([A-Za-z,]+)').Groups[1].Value -eq ($svc -join ','))
+        $hostsOk = $true
+        if ($sameSvc -and $outside.Removed -eq 0 -and (($curLines -join "`n") -eq ($lines -join "`n"))) {
+            Ok 'hosts kayıtları zaten doğru, dokunulmadı.'
         } else {
-            $block = @($Begin,
-                       ('# Servisler: ' + ($svc -join ',')),
-                       ('# Kurulum: ' + (Get-Date -Format 'yyyy-MM-dd HH:mm'))) + $lines + @($End)
-            $text  = $outside.Text.TrimEnd() + "`r`n`r`n" + ($block -join "`r`n") + "`r`n"
-            Write-Hosts $text
-            if ($outside.Removed) { Write-Host ("[+] hosts: baska araclardan kalan {0} eski kayit temizlendi (yedek: hosts.emydpi.bak)." -f $outside.Removed) -ForegroundColor Green }
-            Write-Host ("[+] hosts: {0} ({1} alan adi) 127.0.0.1'e yonlendirildi." -f ($svc -join ' + '), $domains.Count) -ForegroundColor Green
+            $block = @($Begin, ('# Servisler: ' + ($svc -join ',')), ('# Kurulum: ' + (Get-Date -Format 'yyyy-MM-dd HH:mm'))) + $lines + @($End)
+            $hostsOk = Write-Hosts ($outside.Text.TrimEnd() + "`r`n`r`n" + ($block -join "`r`n") + "`r`n")
+            if ($hostsOk) {
+                if ($outside.Removed) { Ok "Başka araçlardan kalan $($outside.Removed) eski hosts kaydı temizlendi." }
+                Ok "$($domains.Count) adres yönlendirildi."
+            }
         }
+
+        Step 'Proxy'
         Register-Task
-        Stop-Proxy
-        if (-not (Test-Port443)) { exit 4 }
-        if ($Mode -eq 'auto') { Write-Host '[+] Mod: otomatik (internet saglayiciniza uyan yontemi kendisi bulur).' -ForegroundColor Green }
-        else { Write-Host "[i] Bolme yontemi sabitlendi: $Mode" -ForegroundColor Yellow }
-        if (Start-Proxy) {
-            ipconfig /flushdns | Out-Null
-            Write-Host '[+] DNS onbellegi temizlendi.' -ForegroundColor Green
-            Restart-Apps $svc
+        if ($Mode -ne 'auto') { Info "Yöntem elle seçildi: $Mode. Sorun yaşarsan Otomatik'e dön." }
+        if (-not (Start-Proxy)) { if (-not $hostsOk) { Show-HostsBlocked }; exit 7 }
+
+        Step 'Cloudflare DNS'
+        $dnsOk = $false
+        try { Set-DnsRules $svc; Clear-DnsClientCache -ErrorAction SilentlyContinue; $dnsOk = Test-DnsRules $svc } catch { }
+        if ($dnsOk) { Ok 'Discord ve Roblox adresleri artık şifreli DNS (Cloudflare) ile bulunuyor. Diğer sitelerin DNS ayarı değişmedi.' }
+        else { Remove-DnsRules; Info 'DNS kuralı bu bilgisayarda kullanılamadı, hosts kayıtlarıyla devam ediliyor.' }
+        ipconfig /flushdns | Out-Null
+
+        if (-not $hostsOk) {
+            Show-HostsBlocked
+            # Eski sürümden kalan hosts bloğu farklı servis seçimi içeriyorsa DNS kuralı onu tamamlar
+            if (-not $dnsOk) { exit 2 }
+            Ok 'Sorun değil: yönlendirme DNS kuralıyla yapıldı, hosts dosyası gerekmedi.'
         }
+
+        Step 'Uygulamalar'
+        Restart-Apps $svc
+        Ok 'Kurulum tamam.'
     }
 
     'uninstall' {
+        Step 'Kaldırma'
         Stop-Proxy
         Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
-        if (Hosts-Active) { Write-Hosts (Remove-Block (Read-Hosts)) }
-        Remove-Item $StateFile, (Join-Path $Dir 'emydpi-dns.txt') -ErrorAction SilentlyContinue
+        Ok 'Proxy ve otomatik başlatma kaldırıldı.'
+        Remove-DnsRules
+        Ok 'DNS kuralı kaldırıldı.'
+        Remove-Item $StateFile, $DnsCache, $ReportFile -ErrorAction SilentlyContinue
+        $blocked = $false
+        if (Hosts-Active) { $blocked = -not (Write-Hosts (Remove-Block (Read-Hosts))) }
         ipconfig /flushdns | Out-Null
-        Write-Host '[+] EMYDPI tamamen kaldirildi (proxy, otomatik baslatma, hosts kayitlari).' -ForegroundColor Green
+        if ($blocked) {
+            Show-HostsBlocked
+            Info 'hosts kayıtları durduğu sürece Discord/Roblox açılmaz. Antivirüsü kısa süre duraklatıp tekrar kaldır.'
+            exit 2
+        }
+        Ok 'hosts kayıtları silindi. EMYDPI tamamen kaldırıldı.'
     }
 
-    'start' { if (Start-Proxy) { Restart-Apps (Get-InstalledServices) } }
+    'start' {
+        Step 'Başlatma'
+        if (-not (Test-Port443)) { exit 4 }
+        if (-not (Start-Proxy)) { exit 7 }
+        Restart-Apps (Get-InstalledServices)
+    }
 
     'stop' {
+        Step 'Durdurma'
         Stop-Proxy
-        Write-Host '[+] Proxy durduruldu.' -ForegroundColor Yellow
-        if (Hosts-Active) { Write-Host '    Not: hosts kayitlari duruyor; proxy kapaliyken Discord/Roblox baglanamaz.' -ForegroundColor Yellow }
+        Ok 'Proxy durduruldu.'
+        if ((Hosts-Active) -or (Get-DnsRules).Count) { Info 'Proxy kapalıyken Discord/Roblox bağlanamaz. Tekrar açmak için Başlat''a bas.' }
+    }
+
+    'test' {
+        $svc = Get-InstalledServices
+        if ($svc.Count -eq 0) { $svc = $AllServices }
+        $code = Invoke-LineTest $svc
+        exit ([int]($code | Select-Object -Last 1))
     }
 
     'status' {
-        $h = Hosts-Active
-        $p = Proxy-Running
+        $h = Hosts-Active; $d = (Get-DnsRules).Count -gt 0; $p = Proxy-Running
         $t = [bool](Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)
-        $s = Get-InstalledServices
-        function S($ok) { if ($ok) { 'ACIK ' } else { 'KAPALI' } }
-        Write-Host ('  servisler         : {0}' -f $(if ($s.Count) { $s -join ' + ' } else { '-' })) -ForegroundColor $(if ($s.Count) { 'Green' } else { 'Yellow' })
-        Write-Host ('  hosts yonlendirme : {0}' -f (S $h)) -ForegroundColor $(if ($h) { 'Green' } else { 'Yellow' })
-        Write-Host ('  proxy             : {0}' -f (S $p)) -ForegroundColor $(if ($p) { 'Green' } else { 'Yellow' })
-        Write-Host ('  otomatik baslatma : {0}' -f (S $t)) -ForegroundColor $(if ($t) { 'Green' } else { 'Yellow' })
+        $s = @(Get-InstalledServices)
+        function Row($name, $ok, $text) {
+            Write-Host ('  {0,-22}: {1}' -f $name, $text) -ForegroundColor $(if ($ok) { 'Green' } else { 'Yellow' })
+        }
+        function OnOff($v) { if ($v) { 'AÇIK' } else { 'KAPALI' } }
+        Row 'Servisler' ($s.Count) $(if ($s.Count) { $s -join ' + ' } else { '-' })
+        Row 'Proxy' $p (OnOff $p)
+        Row 'Yönlendirme (hosts)' $h (OnOff $h)
+        Row 'Cloudflare DNS kuralı' $d (OnOff $d)
+        Row 'Açılışta başlama' $t (OnOff $t)
         $c = @(Get-Conflicts)
-        if ($c.Count) { Write-Host ('  [!] Cakisan program calisiyor: {0}  ([1] ile durdurabilirsiniz)' -f (@($c | ForEach-Object { $_.Name } | Select-Object -Unique) -join ', ')) -ForegroundColor Red }
-        if ($h -and -not $p) { Write-Host '  [!] hosts aktif ama proxy kapali: baglanti olmaz. [3] ile baslatin.' -ForegroundColor Red }
+        if ($c.Count) { Bad ('Çakışan program çalışıyor: ' + (@($c | ForEach-Object { $_.Name } | Select-Object -Unique) -join ', ')) }
+        if (($h -or $d) -and -not $p) { Bad 'Proxy kapalı: Discord/Roblox bağlanamaz. [3] ile başlat.' }
     }
 
     'statusjson' {
-        # arayuz (emydpi-gui.ps1) icin
+        # arayüz (emydpi-gui.ps1) için
         $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
         $taskMode = ''
         if ($task) { $mm = [regex]::Match([string]$task.Actions[0].Arguments, '-Mode (\w+)'); if ($mm.Success) { $taskMode = $mm.Groups[1].Value } }
@@ -347,6 +436,7 @@ switch ($Action) {
         [pscustomobject]@{
             services  = @(Get-InstalledServices)
             hosts     = [bool](Hosts-Active)
+            dns       = [bool]((Get-DnsRules).Count)
             proxy     = [bool](Proxy-Running)
             task      = [bool]$task
             mode      = $taskMode
@@ -356,6 +446,6 @@ switch ($Action) {
     }
 
     'log' {
-        if (Test-Path $LogFile) { Get-Content $LogFile -Tail 40 } else { Write-Host 'Log yok.' }
+        if (Test-Path $LogFile) { Get-Content $LogFile -Tail 40 -Encoding UTF8 } else { Info 'Henüz kayıt yok.' }
     }
 }

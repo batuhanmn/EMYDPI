@@ -1,6 +1,6 @@
 @echo off
 setlocal
-set "VER=1.4.0"
+set "VER=2.0.0"
 title EMYDPI v%VER% - Discord + Roblox
 cd /d "%~dp0"
 
@@ -43,9 +43,10 @@ echo   [1] Kur / Onar      (ilk kurulumda Discord + Roblox)
 echo   [2] Tamamen kaldir
 echo   [3] Proxy'yi baslat (Discord'u da yeniden baslatir)
 echo   [4] Proxy'yi durdur
-echo   [5] Log goster
-echo   [6] Yontem sec      (gelismis, normalde gerekmez)
-echo   [7] Servis sec      (Discord / Roblox / ikisi)
+echo   [5] Baglanti testi  (hattina uyan yontemi bulur)
+echo   [6] Log goster
+echo   [7] Yontem sec      (gelismis, normalde gerekmez)
+echo   [8] Servis sec      (Discord / Roblox / ikisi)
 echo   [0] Cikis
 echo.
 set "secim="
@@ -55,9 +56,10 @@ if "%secim%"=="1" ( %PS% -Action install   & pause & goto menu )
 if "%secim%"=="2" ( %PS% -Action uninstall & pause & goto menu )
 if "%secim%"=="3" ( %PS% -Action start     & pause & goto menu )
 if "%secim%"=="4" ( %PS% -Action stop      & pause & goto menu )
-if "%secim%"=="5" ( %PS% -Action log       & pause & goto menu )
-if "%secim%"=="6" goto yontem
-if "%secim%"=="7" goto servis
+if "%secim%"=="5" ( %PS% -Action test      & pause & goto menu )
+if "%secim%"=="6" ( %PS% -Action log       & pause & goto menu )
+if "%secim%"=="7" goto yontem
+if "%secim%"=="8" goto servis
 if "%secim%"=="0" exit /b
 goto menu
 
@@ -81,21 +83,31 @@ echo.
 echo   Otomatik mod internet saglayiciniza uyan yontemi kendisi bulur.
 echo   Elle secmek sadece sorun giderme icindir.
 echo   [1] Otomatik        (onerilen)
-echo   [2] oob             (en hizli)
-echo   [3] oob2
-echo   [4] tlsrec
-echo   [5] recfrag
-echo   [6] multi
-echo   [7] frag            (en yavas)
+echo   [2] oob2            (en hizli)
+echo   [3] oob
+echo   [4] disorder        (Vodafone mobil vb.)
+echo   [5] fake            (Vodafone Net vb.)
+echo   [6] fake8
+echo   [7] fake3
+echo   [8] mix
+echo   [9] tlsrec
+echo   [10] recfrag
+echo   [11] multi
+echo   [12] frag           (en yavas)
 echo   [0] Geri
 echo.
 set "ym="
 set /p "ym=Seciminiz: "
-if "%ym%"=="1" ( %PS% -Action install -Mode auto    & pause & goto menu )
-if "%ym%"=="2" ( %PS% -Action install -Mode oob     & pause & goto menu )
-if "%ym%"=="3" ( %PS% -Action install -Mode oob2    & pause & goto menu )
-if "%ym%"=="4" ( %PS% -Action install -Mode tlsrec  & pause & goto menu )
-if "%ym%"=="5" ( %PS% -Action install -Mode recfrag & pause & goto menu )
-if "%ym%"=="6" ( %PS% -Action install -Mode multi   & pause & goto menu )
-if "%ym%"=="7" ( %PS% -Action install -Mode frag    & pause & goto menu )
+if "%ym%"=="1"  ( %PS% -Action install -Mode auto     & pause & goto menu )
+if "%ym%"=="2"  ( %PS% -Action install -Mode oob2     & pause & goto menu )
+if "%ym%"=="3"  ( %PS% -Action install -Mode oob      & pause & goto menu )
+if "%ym%"=="4"  ( %PS% -Action install -Mode disorder & pause & goto menu )
+if "%ym%"=="5"  ( %PS% -Action install -Mode fake     & pause & goto menu )
+if "%ym%"=="6"  ( %PS% -Action install -Mode fake8    & pause & goto menu )
+if "%ym%"=="7"  ( %PS% -Action install -Mode fake3    & pause & goto menu )
+if "%ym%"=="8"  ( %PS% -Action install -Mode mix      & pause & goto menu )
+if "%ym%"=="9"  ( %PS% -Action install -Mode tlsrec   & pause & goto menu )
+if "%ym%"=="10" ( %PS% -Action install -Mode recfrag  & pause & goto menu )
+if "%ym%"=="11" ( %PS% -Action install -Mode multi    & pause & goto menu )
+if "%ym%"=="12" ( %PS% -Action install -Mode frag     & pause & goto menu )
 goto menu

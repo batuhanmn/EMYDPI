@@ -61,47 +61,42 @@ hiçbirinde tam adı göremez.
 
 Bu yöntem testlerde **~250 ms**'de bağlantı kurdu. Bu, normal bir bağlantıyla aynı süre.
 
-### Farklı operatörler: otomatik mod
+### Farklı operatörler: 11 yöntem ve paralel otomatik mod
 
 Her operatör farklı bir DPI cihazı kullanabilir. Bazıları sadece ilk paketi okur, bazıları TLS kayıtlarını
-birleştirip okur, bazıları TCP paketlerini de birleştirir. Bu yüzden EMYDPI'de 6 yöntem vardır:
+birleştirip okur, bazıları sahte paketlerle (düşük TTL) veya ters sırayla gönderilen parçalarla aşılır. Bu yüzden
+EMYDPI'de **11 yöntem** vardır:
 
 | Yöntem | Paket nasıl gönderilir | Hangi DPI'ya karşı |
 |---|---|---|
-| `oob` | `…d` + **1 bayt TCP acil verisi** + `iscord.com…` | Paketleri birleştirip okuyan DPI dahil |
-| `oob2` | Paketin 1. baytından sonra acil veri | Aynı, farklı konum |
+| `oob2` | Kaydın 1. baytından sonra **1 bayt TCP acil verisi** (URG) | Varsayılan, en hızlı; Kaspersky HTTPS taramasına da takılmaz |
+| `oob` | Alan adının 1. harfinden sonra 1 bayt acil veri | Paketleri birleştirip okuyan DPI dahil |
+| `disorder` | İlk 2 bayt TTL=1 ile düşürülür, Windows sonradan tekrar yollar (ters sıra) | **Vodafone Mobil** vb. hatlar |
+| `fake` | Önce zararsız alan adlı **sahte ClientHello** (TTL=5), hemen ardından gerçeği | **Vodafone Net** vb. hatlar |
+| `fake8` / `fake3` | `fake` ile aynı, operatör cihazı daha uzak (TTL=8) veya daha yakınsa (TTL=3) | Farklı ağ topolojileri |
+| `mix` | `tlsrec` + `disorder` + `fake` bir arada | Birden fazla katman uygulayan DPI'lar |
 | `tlsrec` | 2 TLS kaydı: `…d` + `iscord.com…` | Sadece tek kaydı okuyan DPI |
 | `recfrag` | `tlsrec` + alan adı bölümü 1 baytlık TCP paketleri | TLS kayıtlarını birleştiren ama TCP'yi birleştirmeyen DPI |
 | `multi` | Alan adı 3'er harflik kayıtlara: `…d` `isc` `ord` `.co` `m` `…` | İki kaydı birleştirebilen DPI |
-| `frag` | Paketin başı 1 baytlık TCP parçaları | Sadece ilk TCP paketine bakan DPI |
+| `frag` | Paketin başı 1 baytlık TCP parçaları | Sadece ilk TCP paketine bakan DPI (son çare) |
 
-**`oob` nasıl çalışır?** TCP'nin eski bir özelliği olan "acil veri" (URG bayrağı) ile, alan adının ortasına
-akışın dışında sayılan 1 bayt eklenir. Discord ve Roblox sunucuları bu baytı standart gereği akıştan çıkarır ve
-ClientHello'yu bozulmadan alır. DPI cihazı ise baytı akışın parçası sayar ve alan adını `d?iscord.com` gibi
-yanlış birleştirir. Kasım 2026'da test edilen operatörde `tlsrec`, `multi` ve `recfrag` engellenmeye başladığında `oob`
-11 farklı Discord/Roblox adresinde 96/96 denemede, ~0,25 saniyede bağlandı.
+**Otomatik mod** (varsayılan) artık yöntemleri tek tek beklemek yerine **paralel** dener:
 
-**Otomatik mod** (varsayılan) şöyle çalışır:
-
-1. Proxy önce daha önce işe yaramış yöntemi dener (ilk kurulumda `oob`).
-2. Bağlantı kuruldu ama sunucudan 3 saniye içinde cevap gelmezse (DPI engeli) aynı ClientHello'yu **yeni bir
-   bağlantıda bir sonraki yöntemle** tekrar gönderir. Uygulamaya henüz hiçbir şey gönderilmediği için bu
-   güvenlidir; Discord veya Roblox sadece biraz daha uzun bekler.
-3. Bir yöntem en az iki kez engellenirse, işe yarayan yöntem `emydpi-strategy.txt` dosyasına kaydedilir.
-   Sonraki bağlantılar ve bilgisayar açılışları doğrudan onu kullanır.
-4. Öğrenilen yöntem en hızlısı değilse proxy 10 dakikada bir en hızlısını tekrar dener; operatör engeli
-   kaldırdıysa hızlı yönteme geri döner.
+1. Proxy başladığında (veya ağ/operatör değiştiğinde) tüm yöntemleri aynı anda dener, gerçek ve sertifikası doğrulanmış
+   bir bağlantı kurabilen **en hızlı** yöntemi (~2,5 saniyede) seçip `emydpi-strategy.txt` dosyasına kaydeder.
+2. Çalışma sırasında bir yöntem engellenirse proxy aynı bağlantıyı sıradaki yöntemle tekrar dener.
+3. Daha yavaş bir yöntem öğrenildiyse proxy belirli aralıklarla daha hızlı yöntemleri yeniden kontrol eder.
 
 **İnternet kesintisi DPI ile karıştırılmaz.** Sunucuya TCP bağlantısı hiç kurulamıyorsa sorun yöntemde değil
-ağdadır. Bu durumda proxy yöntem değiştirmez. Önce sunucunun diğer IP'lerini, sonra taze bir DNS sorgusunu dener ve
-olmazsa 3 saniyede vazgeçer. (v1.3.0'a kadar kesinti sırasında tüm yöntemler sırayla denenip "başarısız" sayılıyor,
-proxy en yavaş yöntem olan `frag`'a kayıyordu.) Wi-Fi değişimi, modem yeniden başlaması gibi ağ değişiklikleri
-algılanır ve öğrenilenler sıfırlanır.
+ağdadır. Bu durumda proxy yöntem değiştirmez. Wi-Fi değişimi, modem yeniden başlaması gibi ağ değişiklikleri
+algılanır ve öğrenilenler yenilenir.
 
-Şifreli DNS de aynı mantıkla yedeklidir: Cloudflare (`1.1.1.1`, `1.0.0.1`), Google (`8.8.8.8`, `8.8.4.4`) ve
-AdGuard (`94.140.14.140`, `94.140.14.141`). Biri cevap vermezse sıradakine geçilir. Bulunan IP'ler
-`emydpi-dns.txt` dosyasına da yazılır. Kaydın süresi dolmuşsa proxy beklemeden eski IP ile bağlanır ve kaydı arka
-planda yeniler. Böylece internet yeni geldiğinde veya bilgisayar açılırken DNS beklenmez.
+**Cloudflare öncelikli şifreli DNS (NRPT + DoH):** Kurulum, Windows'un NRPT özelliğiyle yalnızca Discord ve Roblox
+DNS sorgularını EMYDPI'nin yerel DNS sunucusuna (`127.53.53.53`) yönlendirir; sistemin genel DNS ayarına ve diğer
+sitelere dokunmaz. Gerçek IP'ler **9 şifreli DNS (DoH)** sunucusundan çözülür: Cloudflare (`1.1.1.1`, `1.0.0.1`,
+`162.159.36.1`, `162.159.46.1`), Google (`8.8.8.8`, `8.8.4.4`), AdGuard (`94.140.14.140`) ve Quad9 (`9.9.9.10:9953`,
+`149.112.112.10:9953`). Vodafone gibi hatlarda `1.1.1.1` veya AdGuard engellense bile otomatik yedeğe geçer. Bulunan
+IP'ler `emydpi-dns.txt` dosyasına önbelleklenir.
 
 **Güvenlik:** Proxy sadece Discord ve Roblox alan adlarına aracılık eder, başka bir adres gelirse reddeder.
 DNS cevabında yerel/özel ağ adresi (`10.x`, `192.168.x`, `127.x` vb.) gelirse kabul etmez.
@@ -148,13 +143,12 @@ Discord açılıp `gateway.discord.gg` adresine bağlanmak istediğinde:
                  Şifreli trafiği çözemez, okumaz, değiştirmez.
 ```
 
-Proxy logunda (arayüzde *Gelişmiş ayarlar* → `Logu göster`) bu şöyle görünür:
+Proxy logunda (arayüzde **Günlük** sayfasında) bu şöyle görünür:
 
 ```
-14:14:25 EMYDPI proxy calisiyor: 127.0.0.1:443 mod=auto (ogrenilen yontem: oob)
-14:14:31 discord.com -> 162.159.137.232 [oob]
-14:14:31 cdn.discordapp.com -> 162.159.135.233 [oob]
-14:14:32 gateway.discord.gg -> 162.159.135.234 [oob]
+21:19:41 [+] Discord: discord.com bağlandı · oob2 · 138 ms
+21:20:58 [+] Discord: media.discordapp.net bağlandı · oob2 · 146 ms
+21:25:08 [+] Discord: gateway.discord.gg bağlandı · oob2 · 138 ms
 ```
 
 > **Neden sertifika hatası olmuyor?** Proxy TLS'i sonlandırmaz, yani araya girip kendi sertifikasını sunmaz.
@@ -234,20 +228,19 @@ düzeyindedir. VPN'den farklı olarak trafik başka bir ülkedeki sunucuya gitme
 
 **Yapar:**
 
-- `hosts` dosyasına sadece listedeki alan adları için `127.0.0.1` satırları ekler.
-- Gerçek IP adreslerini öğrenmek için Cloudflare, Google ve AdGuard şifreli DNS sunucularına sorgu gönderir.
+- `hosts` dosyasına sadece listedeki alan adları için `127.0.0.1` satırları ve Windows DNS istemcisine sadece bu servisler için NRPT kuralı (`127.53.53.53`) ekler.
+- Gerçek IP adreslerini öğrenmek için Cloudflare, Google, AdGuard ve Quad9 şifreli DNS sunucularına sorgu gönderir.
   Sorguda sadece alan adı bulunur (ör. `discord.com`).
-- Kendi klasörüne `emydpi.log` (en fazla 512 KB, sadece alan adı ve IP; içerik yok) ve `emydpi-strategy.txt`
-  (öğrenilen yöntemin adı) yazar.
-- Kurulumda GoodbyeDPI gibi çakışan programları **sadece sen onay verirsen** durdurur ve otomatik başlamalarını
-  kapatır. Onları silmez.
+- Arayüz açıldığında yeni sürüm olup olmadığını göstermek için GitHub Releases API'sinden yalnızca son sürüm numarasını okur (kişisel veri veya cihaz bilgisi göndermez).
+- Kendi klasörüne `emydpi.log` (en fazla 512 KB), `emydpi-strategy.txt`, `emydpi-dns.txt` ve bağlantı testi çalıştırılırsa `emydpi-rapor.txt` yazar.
+- Kurulumda GoodbyeDPI, zapret, SplitWire gibi çakışan programları **sadece sen onay verirsen** durdurur ve otomatik başlamalarını kapatır. Onları silmez.
 
 **Yapmaz:**
 
-- ❌ İnternetten dosya indirmez, güncelleme çekmez, başka program çalıştırmaz.
+- ❌ İnternetten dosya indirmez, otomatik güncelleme kurmaz, başka program çalıştırmaz.
 - ❌ Şifreli trafiği çözmez, okumaz, kaydetmez, değiştirmez.
 - ❌ Sürücü kurmaz, Discord/Roblox dosyalarına dokunmaz, DLL enjekte etmez.
-- ❌ Sistem DNS ayarlarını, ağ bağdaştırıcısını veya güvenlik duvarını değiştirmez.
+- ❌ Sistemin genel DNS ayarlarını, ağ bağdaştırıcısını veya güvenlik duvarını değiştirmez.
 - ❌ Hiçbir sunucuya veri, istatistik veya telemetri göndermez.
 - ❌ Yönetici yetkisiyle sürekli çalışmaz (sadece kurulum/kaldırma anında).
 

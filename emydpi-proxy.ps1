@@ -1,15 +1,16 @@
-# EMYDPI proxy baslatici - emydpi-proxy.cs dosyasini derleyip calistirir
+﻿# EMYDPI proxy başlatıcı: emydpi-proxy.cs dosyasını derleyip çalıştırır
 param(
     [int]$Port = 443,
-    [ValidateSet('auto', 'oob', 'oob2', 'tlsrec', 'recfrag', 'multi', 'frag')]
-    [string]$Mode = 'auto'
+    [ValidateSet('auto', 'oob2', 'oob', 'disorder', 'fake', 'fake8', 'fake3', 'mix', 'tlsrec', 'recfrag', 'multi', 'frag')]
+    [string]$Mode = 'auto',
+    [string]$DnsIp = '127.53.53.53'
 )
 $ErrorActionPreference = 'Stop'
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$host.UI.RawUI.WindowTitle = 'EMYDPI proxy'
+try { $host.UI.RawUI.WindowTitle = 'EMYDPI proxy' } catch { }
 Add-Type -Path (Join-Path $dir 'emydpi-proxy.cs')
-# Port gecici olarak mesgulse (or. uykudan donus) birkac kez tekrar dene
+# Port geçici olarak meşgulse (ör. uykudan dönüş) birkaç kez tekrar dene
 for ($i = 0; $i -lt 20; $i++) {
-    try { [EmyProxy]::Run($Port, $Mode, (Join-Path $dir 'emydpi.log')) } catch { Start-Sleep -Seconds 3 }
+    try { [EmyProxy]::Run($Port, $Mode, (Join-Path $dir 'emydpi.log'), $DnsIp) } catch { Start-Sleep -Seconds 3 }
 }
 exit 1

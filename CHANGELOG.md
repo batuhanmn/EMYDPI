@@ -1,5 +1,26 @@
 # Değişiklik Günlüğü
 
+## [2.0.0] - 2026-12-20
+
+### Yeni
+- 📡 **Vodafone Net ve Vodafone Mobil desteği:** 5 yeni atlatma yöntemi eklendi (`disorder`, `fake`, `fake8`, `fake3`, `mix`) — toplam **11 yöntem**.
+  - `fake` / `fake8` / `fake3`: Önce düşük TTL'li sahte bir ClientHello gönderir; DPI sahte pakete izin verirken gerçek paket sunucuya ulaşır (Vodafone Net vb.).
+  - `disorder`: Paketin başını ters sırayla ulaştırır (Vodafone Mobil vb.).
+  - `mix`: `fake`, `disorder` ve `tlsrec` bir arada.
+- ⚡ **Paralel yöntem öğrenme:** Otomatik mod artık tüm yöntemleri aynı anda dener ve sertifikası doğrulanmış gerçek bağlantı kurabilen en hızlı yöntemi **~2,5 saniyede** bulup kaydeder.
+- 🌐 **Cloudflare öncelikli şifreli DNS (NRPT kuralı):** Kurulum, Windows'un NRPT özelliğiyle sadece Discord ve Roblox DNS sorgularını EMYDPI'nin yerel şifreli DNS sunucusuna (`127.53.53.53`) yönlendirir. Diğer sitelere ve sistem DNS ayarına dokunmaz.
+  - Cloudflare (`1.1.1.1`, `1.0.0.1`, `162.159.36.1`, `162.159.46.1`), Google (`8.8.8.8`, `8.8.4.4`), AdGuard (`94.140.14.140`) ve Quad9 (`9.9.9.10:9953`, `149.112.112.10:9953`) olmak üzere **9 şifreli DNS (DoH)** sunucusu. Vodafone'da `1.1.1.1` veya AdGuard engellense bile otomatik yedeğe geçer.
+  - Antivirüs `hosts` dosyasını kilitlese bile DNS kuralı sayesinde kurulum tamamlanabilir.
+- 🖥️ **Yeni 5 sayfalı arayüz:** Sol menülü yeni koyu tema tasarım: **Durum**, **Bağlantı testi**, **Günlük**, **Ayarlar**, **Yardım**.
+- 🩺 **Tek tuşla Bağlantı testi:** Tüm DNS sunucularını, 11 atlatma yöntemini ve Discord/Roblox uç noktalarını ~10-15 saniyede test eder; en uygun yöntemi kaydeder ve IP adresi içermeyen raporu tek tıkla kopyalamanı veya GitHub'da sorun bildirmeni sağlar.
+- 📋 **Gelişmiş Günlük ekranı:** Renkli durum simgeleri, saat damgası, başarılı/sorunlu bağlantı özeti, **Sadece sorunları göster** filtresi ve tek tıkla kopyalama.
+- 🔔 **Yeni sürüm bildirimi:** Açılışta GitHub'daki son sürümü kontrol eder; güncelleme varsa sol altta bildirim butonu çıkar.
+
+### Düzeltilenler
+- **`oob2` yeni varsayılan:** Kaspersky HTTPS taraması ve Roblox sertifika doğrulama hatalarına (`TlsVerificationFail`) takılmayan `oob2` varsayılan yöntem oldu.
+- **DNS ve ilk öğrenme hızı:** Var olmayan alan adlarında gereksiz DNS beklemesi kaldırıldı; ilk yöntem öğrenmesi 9,7 sn'den ~2,5 sn'ye indirildi.
+- **Antivirüs dayanıklılığı:** `hosts` dosyası korumalıysa net yönlendirme verilir; DNS kuralı çalışıyorsa kurulum bloke olmadan tamamlanır.
+
 ## [1.4.0] - 2026-11-20
 
 ### Yeni
@@ -75,6 +96,7 @@
 - Tek menülü `.bat`: kur, kaldır, başlat, durdur, log.
 - Antivirüs `hosts` dosyasını koruyorsa anlaşılır hata mesajı verir; `hosts` zaten doğruysa dosyaya dokunmaz.
 
+[2.0.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.0.0
 [1.4.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v1.4.0
 [1.3.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v1.3.0
 [1.2.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v1.2.0
