@@ -3,7 +3,7 @@
 param([switch]$NoElevate)
 
 $ErrorActionPreference = 'Stop'
-$Version = '2.0.0'
+$Version = '2.0.1'
 $Dir     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Main    = Join-Path $Dir 'emydpi.ps1'
 $LogFile = Join-Path $Dir 'emydpi.log'
@@ -540,25 +540,33 @@ function Set-Busy([bool]$busy) {
 
 # ---------------- yöntem listesi ----------------
 $Modes = @(
-    @('auto',     'Otomatik (önerilen)', 'Hattına uyan yöntemi kendisi bulur, operatör değişince yeniden ayarlar'),
-    @('oob2',     'oob2',     'En hızlısı. Çoğu hatta ve Kaspersky ile çalışır'),
-    @('oob',      'oob',      'oob2''nin başka bir çeşidi'),
-    @('disorder', 'disorder', 'Parçaları ters sırayla gönderir. Vodafone mobil gibi hatlar için'),
-    @('fake',     'fake',     'Operatöre önce sahte bir paket gösterir. Vodafone Net gibi hatlar için'),
-    @('fake8',    'fake8',    'fake ile aynı, operatörün cihazı uzaktaysa'),
-    @('fake3',    'fake3',    'fake ile aynı, operatörün cihazı yakındaysa'),
-    @('mix',      'mix',      'fake, disorder ve tlsrec bir arada'),
-    @('tlsrec',   'tlsrec',   'Site adını iki parçaya böler'),
-    @('recfrag',  'recfrag',  'Site adını çok küçük parçalara böler'),
-    @('multi',    'multi',    'Site adını çok sayıda kayda böler'),
-    @('frag',     'frag',     'En yavaşı, son çare')
+    @('auto',        'Otomatik (önerilen)', 'Hattına uyan yöntemi kendisi bulur, operatör değişince yeniden ayarlar'),
+    @('oob2',        'oob2',        'En hızlısı. Çoğu hatta ve Kaspersky ile çalışır'),
+    @('oob',         'oob',         'oob2''nin başka bir çeşidi'),
+    @('disordersni', 'disordersni', 'Alan adının ortasından ters sırayla gönderir (Vodafone için)'),
+    @('disordertls', 'disordertls', 'İki TLS kaydına bölüp ters sırayla gönderir (Vodafone için)'),
+    @('disorder',    'disorder',    'Paketin başını ters sırayla gönderir'),
+    @('fake',        'fake',        'Sahte paket (TTL=5). Vodafone Net gibi hatlar için'),
+    @('fake4',       'fake4',       'Sahte paket (TTL=4)'),
+    @('fake6',       'fake6',       'Sahte paket (TTL=6)'),
+    @('fake7',       'fake7',       'Sahte paket (TTL=7)'),
+    @('fake3',       'fake3',       'Sahte paket (TTL=3, yakın DPI)'),
+    @('fake8',       'fake8',       'Sahte paket (TTL=8, uzak DPI)'),
+    @('mix',         'mix',         'fake + disorder + tlsrec bir arada (TTL=5)'),
+    @('mix4',        'mix4',        'mix (TTL=4)'),
+    @('mix6',        'mix6',        'mix (TTL=6)'),
+    @('mix7',        'mix7',        'mix (TTL=7)'),
+    @('tlsrec',      'tlsrec',      'Site adını iki parçaya böler'),
+    @('recfrag',     'recfrag',     'Site adını çok küçük parçalara böler'),
+    @('multi',       'multi',       'Site adını çok sayıda kayda böler'),
+    @('frag',        'frag',        'En yavaşı, son çare')
 )
 foreach ($m in $Modes) {
     $rb = New-Object Windows.Controls.RadioButton
     $rb.Style = $win.FindResource('Opt'); $rb.Tag = $m[0]; $rb.IsChecked = ($m[0] -eq 'auto')
     $sp = New-Object Windows.Controls.StackPanel; $sp.Orientation = 'Horizontal'
     $a = New-Object Windows.Controls.TextBlock; $a.Text = $m[1]; $a.FontWeight = 'SemiBold'; $a.FontSize = 13.5; $a.Foreground = Brush '#ECEEF6'
-    if ($m[0] -ne 'auto') { $a.Width = 74 } else { $a.Margin = '0,0,12,0' }
+    if ($m[0] -ne 'auto') { $a.Width = 96 } else { $a.Margin = '0,0,12,0' }
     $b = New-Object Windows.Controls.TextBlock; $b.Text = $m[2]; $b.FontSize = 13; $b.Foreground = Brush '#A3A9BD'
     $null = $sp.Children.Add($a); $null = $sp.Children.Add($b)
     $rb.Content = $sp

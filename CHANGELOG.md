@@ -1,5 +1,18 @@
 # Değişiklik Günlüğü
 
+## [2.0.1] - 2026-12-21
+
+### Yeni
+- 📡 **8 yeni DPI atlatma yöntemi (toplam 19 yöntem):**
+  - `disordersni`: Alan adının 1. harfine kadar `TTL=1` ile düşürülür; alan adının devamı DPI'ya önce ulaşır (Vodafone için).
+  - `disordertls`: `tlsrec` + `disordersni` (iki TLS kaydı, ilk kayıt `TTL=1` ile düşürülüp ters sırayla gider).
+  - `fake4`, `fake6`, `fake7`: `TTL=4`, `TTL=6`, `TTL=7` sahte paket seçenekleri (mevcut `fake3`, `fake`, `fake8` yanına).
+  - `mix4`, `mix6`, `mix7`: `TTL=4`, `TTL=6`, `TTL=7` `mix` seçenekleri.
+
+### Düzeltilenler
+- **Daha hızlı sahte paket (TCP Fast Retransmit):** `fake*` ve `mix*` yöntemlerinde son 3 bayt 1'er baytlık ayrı parçalarla gönderilerek sunucudan 3 DupACK tetiklenir ve gerçek paket anında yeniden iletilir.
+- **Paralel testte `TransmitFile` sınırı:** Windows aynı anda en fazla 2 `TransmitFile` çağrısını desteklediği için `ProbeAll` artık `fake*` ve `mix*` yöntemlerini 2'şerli işçi kuyruğuyla dener; `fake` bekleme süresi artırıldı.
+
 ## [2.0.0] - 2026-12-20
 
 ### Yeni
@@ -96,6 +109,7 @@
 - Tek menülü `.bat`: kur, kaldır, başlat, durdur, log.
 - Antivirüs `hosts` dosyasını koruyorsa anlaşılır hata mesajı verir; `hosts` zaten doğruysa dosyaya dokunmaz.
 
+[2.0.1]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.0.1
 [2.0.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.0.0
 [1.4.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v1.4.0
 [1.3.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v1.3.0

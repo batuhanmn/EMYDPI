@@ -26,7 +26,7 @@ using System.Threading;
 
 public static class EmyProxy
 {
-    public const string Version = "2.0.0";
+    public const string Version = "2.0.1";
 
     static readonly object LogLock = new object();
     static string LogPath, StatePath, DnsPath;
@@ -36,20 +36,22 @@ public static class EmyProxy
     // oob2     : kaydın 1. baytından sonra 1 bayt TCP "acil veri" (URG). Sunucu bu baytı akıştan atar, DPI akışı
     //            yanlış birleştirir. Yerel antivirüslerin HTTPS taramasına da takılmaz.
     // oob      : aynısı, acil bayt alan adının 1. harfinden sonra.
-    // disorder : ilk 2 bayt TTL=1 ile gönderilir ve yolda kaybolur; Windows onu sonradan tekrar yollar. Sunucu
-    //            parçaları sıraya koyar, DPI ise paketin başını sonda görür.
-    // fake     : önce içinde zararsız bir alan adı olan SAHTE ClientHello, sunucuya ulaşamayacak kadar kısa ömürlü
-    //            (TTL=5) gönderilir. DPI onu okur ve bağlantıya izin verir; gerçeği hemen arkasından gider.
-    // fake3/8  : aynısı, operatör cihazının yakın / uzak olduğu hatlar için TTL=3 / TTL=8.
-    // mix      : tlsrec + disorder + fake bir arada.
-    // tlsrec   : ClientHello alan adının 1. harfinden iki TLS kaydına bölünür.
-    // recfrag  : tlsrec + alan adı bitene kadar 1 baytlık TCP parçaları.
-    // multi    : alan adı 3 baytlık çok sayıda TLS kaydına bölünür.
-    // frag     : alan adı bitene kadar 1 baytlık TCP parçaları.
+    // disorder    : ilk 2 bayt TTL=1 ile gönderilir ve yolda kaybolur; Windows onu sonradan tekrar yollar.
+    // disordersni : alan adının 1. harfine kadar TTL=1 ile düşürülür; alan adının devamı DPI'ya önce ulaşır.
+    // disordertls : tlsrec + disordersni (iki TLS kaydı, ilk kayıt TTL=1 ile düşürülüp ters sırayla gider).
+    // fake / 3..8 : önce zararsız alan adlı SAHTE ClientHello kısa ömürlü (TTL=3..8) gönderilir.
+    // mix / 4,6,7 : tlsrec + disorder + fake bir arada (TTL=5, 4, 6, 7).
+    // tlsrec      : ClientHello alan adının 1. harfinden iki TLS kaydına bölünür.
+    // recfrag     : tlsrec + alan adı bitene kadar 1 baytlık TCP parçaları.
+    // multi       : alan adı 3 baytlık çok sayıda TLS kaydına bölünür.
+    // frag        : alan adı bitene kadar 1 baytlık TCP parçaları.
     static readonly string[] Strategies = {
-        "oob2", "oob", "disorder", "fake", "fake8", "fake3", "mix", "tlsrec", "recfrag", "multi", "frag"
+        "oob2", "oob", "disordersni", "disordertls", "disorder",
+        "fake", "fake4", "fake6", "fake7", "fake3", "fake8",
+        "mix", "mix4", "mix6", "mix7",
+        "tlsrec", "recfrag", "multi", "frag"
     };
-    const string StateVersion = "v5:";
+    const string StateVersion = "v6:";
     const int ConnectTimeoutMs = 3000;
     const int ReplyTimeoutMs = 3000;
 
@@ -648,7 +650,7 @@ public static class EmyProxy
     // güncel içeriği (gerçek veri) gider. Böylece sürücü veya yönetici yetkisi olmadan sahte paket gönderilebilir.
     static void SendFake(Socket s, byte[] real, byte[] fake, int off, int len, short fakeTtl)
     {
-        if (!FakeSlots.WaitOne(3000)) throw new IOException("sahte paket sırası dolu");
+        if (!FakeSlots.WaitOne(12000)) throw new IOException("sahte paket sırası dolu");
         string path = Path.Combine(Path.GetTempPath(), "emydpi-" + Guid.NewGuid().ToString("N") + ".tmp");
         IntPtr fh = new IntPtr(-1), ov = IntPtr.Zero, ev = IntPtr.Zero;
         short ttl = s.Ttl;
@@ -673,7 +675,7 @@ public static class EmyProxy
                 if (err != 997) throw new IOException("TransmitFile " + err);      // 997: işlem sürüyor
             }
             started = true;
-            Thread.Sleep(4);
+            Thread.Sleep(15);
             PutFile(fh, real, off, len);
         }
         finally
@@ -734,25 +736,45 @@ public static class EmyProxy
                 SendLost(ss, all, 0, 2);
                 Send(ss, all, 2, all.Length - 2);
                 break;
+            case "disordersni":
+                SendLost(ss, all, 0, 5 + a);
+                Send(ss, all, 5 + a, all.Length - (5 + a));
+                break;
+            case "disordertls":
+                {
+                    byte[] r1 = Record(hdr, body, 0, a);
+                    byte[] r2 = Record(hdr, body, a, recLen - a);
+                    SendLost(ss, r1, 0, r1.Length);
+                    Send(ss, r2, 0, r2.Length);
+                    break;
+                }
             case "fake":
             case "fake3":
+            case "fake4":
+            case "fake6":
+            case "fake7":
             case "fake8":
                 {
-                    short t = (short)(strategy == "fake" ? 5 : strategy == "fake3" ? 3 : 8);
+                    short t = (short)(strategy == "fake" ? 5 : int.Parse(strategy.Substring(4)));
                     byte[] fk = MakeFake(all, 5 + nameOff, nameLen);
                     Send(ss, all, 0, 2);
-                    SendFake(ss, all, fk, 2, all.Length - 3, t);
-                    Send(ss, all, all.Length - 1, 1);    // sunucu eksik parçayı hemen istesin
+                    SendFake(ss, all, fk, 2, all.Length - 5, t);
+                    // 3 ayrı 1 baytlık parça: sunucudan 3 DupACK -> anında TCP Fast Retransmit
+                    for (int k = all.Length - 3; k < all.Length; k++) { Send(ss, all, k, 1); Thread.Sleep(2); }
                     break;
                 }
             case "mix":
+            case "mix4":
+            case "mix6":
+            case "mix7":
                 {
+                    short t = (short)(strategy == "mix" ? 5 : int.Parse(strategy.Substring(3)));
                     byte[] fb = MakeFake(body, nameOff, nameLen);
                     byte[] two = Join(Record(hdr, body, 0, a), Record(hdr, body, a, recLen - a));
                     byte[] fk = Join(Record(hdr, fb, 0, a), Record(hdr, fb, a, recLen - a));
                     SendLost(ss, two, 0, 2);
-                    SendFake(ss, two, fk, 2, two.Length - 3, 5);
-                    Send(ss, two, two.Length - 1, 1);
+                    SendFake(ss, two, fk, 2, two.Length - 5, t);
+                    for (int k = two.Length - 3; k < two.Length; k++) { Send(ss, two, k, 1); Thread.Sleep(2); }
                     break;
                 }
             case "tlsrec":
@@ -895,16 +917,38 @@ public static class EmyProxy
         finally { try { s.Close(); } catch { } }
     }
 
+    static bool UsesFake(string s) { return s.StartsWith("fake") || s.StartsWith("mix"); }
+
     static int[] ProbeAll(string host, string ip, string[] strategies)
     {
         int[] res = new int[strategies.Length];
-        Thread[] ts = new Thread[strategies.Length];
+        List<Thread> ts = new List<Thread>();
+        Queue<int> fakeQ = new Queue<int>();
         for (int i = 0; i < strategies.Length; i++)
         {
+            if (UsesFake(strategies[i])) { fakeQ.Enqueue(i); continue; }
             int k = i;
-            ts[i] = new Thread(delegate () { res[k] = Probe(host, ip, strategies[k]); }, 256 * 1024);
-            ts[i].IsBackground = true;
-            ts[i].Start();
+            Thread t = new Thread(delegate () { res[k] = Probe(host, ip, strategies[k]); }, 256 * 1024);
+            t.IsBackground = true;
+            t.Start();
+            ts.Add(t);
+        }
+        // Windows aynı anda en fazla 2 TransmitFile desteklediği için sahte paket yöntemleri 2'şerli sırayla denenir
+        int workers = Math.Min(2, fakeQ.Count);
+        for (int w = 0; w < workers; w++)
+        {
+            Thread t = new Thread(delegate ()
+            {
+                while (true)
+                {
+                    int k;
+                    lock (fakeQ) { if (fakeQ.Count == 0) return; k = fakeQ.Dequeue(); }
+                    res[k] = Probe(host, ip, strategies[k]);
+                }
+            }, 256 * 1024);
+            t.IsBackground = true;
+            t.Start();
+            ts.Add(t);
         }
         foreach (Thread t in ts) t.Join();
         return res;

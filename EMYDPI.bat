@@ -1,6 +1,6 @@
 @echo off
 setlocal
-set "VER=2.0.0"
+set "VER=2.0.1"
 title EMYDPI v%VER% - Discord + Roblox
 cd /d "%~dp0"
 
