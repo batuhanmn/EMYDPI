@@ -1,5 +1,18 @@
 # Değişiklik Günlüğü
 
+## [2.3.0] - 2026-12-21
+
+### Yeni
+- ☁️ **Otomatik güvenli Cloudflare sistem DNS (`1.1.1.1` / `1.0.0.1` + Windows 11 şifreli DoH):**
+  - Kurulum (`install`) aktif ağ bağdaştırıcısını otomatik olarak **Cloudflare DNS** (`1.1.1.1`, `1.0.0.1` + IPv6 varsa `2606:4700:4700::1111` / `::1001`) ve Windows 11 şifreli DoH (`AutoUpgrade`) ayarına geçirir.
+  - **Otomatik geri alma:** Değişiklikten hemen sonra `Resolve-DnsName` ile doğrulama yapılır; operatör `1.1.1.1`'i engelliyorsa internet kesilmesin diye önceki DNS/DHCP ayarına otomatik dönülür.
+  - **Ayarlar & Konsol kontrolü:** Arayüzde **Ayarlar → Sistem DNS (Cloudflare 1.1.1.1)** kartından tek tıkla açıp kapatabilirsin; `EMYDPI.bat konsol` menüsüne **`[9] Cloudflare DNS`** eklendi.
+  - **Temiz kaldırma (`uninstall`):** Önceki DNS ayarını (`emydpi-sysdns.json` yedeğinden) veya otomatik DHCP'yi geri yükler.
+  - İstemeyenler için `emydpi.ps1 -Action install -SkipSystemDns` seçeneği eklendi.
+
+### Düzeltilenler
+- `EMYDPI.bat konsol` içindeki `:yontem` menüsündeki eski `fake`/`mix` girdileri güncel 17 yöntemle eşitlendi.
+
 ## [2.2.0] - 2026-12-21
 
 ### Yeni
@@ -153,6 +166,7 @@
 - Tek menülü `.bat`: kur, kaldır, başlat, durdur, log.
 - Antivirüs `hosts` dosyasını koruyorsa anlaşılır hata mesajı verir; `hosts` zaten doğruysa dosyaya dokunmaz.
 
+[2.3.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.3.0
 [2.2.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.2.0
 [2.1.3]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.1.3
 [2.1.2]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.1.2

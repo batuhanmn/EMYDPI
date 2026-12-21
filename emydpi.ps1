@@ -1,12 +1,12 @@
-﻿# EMYDPI v2.2.0 - Discord ve Roblox için yerel DPI/DNS atlatma
+﻿# EMYDPI v2.3.0 - Discord ve Roblox için yerel DPI/DNS atlatma
 # https://github.com/yigitislamoglu/EMYDPI  (MIT)
 # 1) hosts     : seçilen servislerin alan adları -> 127.0.0.1
 # 2) DNS kuralı: sadece bu servislerin DNS sorguları EMYDPI'ye gelir, cevap şifreli DNS'ten (önce Cloudflare) verilir
-# 3) proxy     : 127.0.0.1:443'te dinler, ClientHello'yu operatörün okuyamayacağı şekilde gönderir
-# Diğer sitelere, programlara ve bilgisayarın DNS ayarına dokunmaz.
+# 3) sistem DNS: aktif ağ bağdaştırıcısını Cloudflare (1.1.1.1 / 1.0.0.1 + şifreli DoH) yapar; çalışmazsa geri alır
+# 4) proxy     : 127.0.0.1:443'te dinler, ClientHello'yu operatörün okuyamayacağı şekilde gönderir
 
 param(
-    [ValidateSet('install', 'uninstall', 'start', 'stop', 'status', 'statusjson', 'test', 'log')]
+    [ValidateSet('install', 'uninstall', 'start', 'stop', 'status', 'statusjson', 'test', 'log', 'cfdns', 'resetdns')]
     [string]$Action = 'status',
     # auto: hattına uyan yöntemi kendisi bulur. Diğerleri tek yöntemi zorlar.
     [ValidateSet('auto', 'splitsni', 'split2', 'oob2', 'oob', 'oobmid', 'oobdis', 'disoob', 'disoobsni', 'splitdis', 'oobtls', 'disordersni', 'disordertls', 'disorder', 'tlsrec', 'recfrag', 'multi', 'frag')]
@@ -16,7 +16,9 @@ param(
     # Çakışan program bulunursa soru sorma
     [switch]$NoPrompt,
     # Çakışan programları sormadan durdur (arayüz onay aldıktan sonra kullanır)
-    [switch]$StopConflicts
+    [switch]$StopConflicts,
+    # Sistem DNS'ini Cloudflare 1.1.1.1'e geçirme
+    [switch]$SkipSystemDns
 )
 
 # Çıkış kodları: 0 tamam, 1 beklenmeyen hata, 2 hosts engellendi, 3 desteklenmeyen Windows, 4 port dolu,
@@ -29,6 +31,7 @@ $ProxyCs    = Join-Path $Dir 'emydpi-proxy.cs'
 $LogFile    = Join-Path $Dir 'emydpi.log'
 $StateFile  = Join-Path $Dir 'emydpi-strategy.txt'
 $DnsCache   = Join-Path $Dir 'emydpi-dns.txt'
+$DnsBackup  = Join-Path $Dir 'emydpi-sysdns.json'
 $ReportFile = Join-Path $Dir 'emydpi-rapor.txt'
 $TaskName   = 'EMYDPI'
 $DnsIp      = '127.53.53.53'      # yerel DNS adresi (127.0.0.1:53 kullanan programlarla çakışmasın diye)
@@ -102,6 +105,119 @@ function Test-DnsRules([string[]]$svc) {
         Clear-DnsClientCache -ErrorAction SilentlyContinue
     }
     return $false
+}
+
+# ---------------- sistem DNS (Cloudflare 1.1.1.1 + şifreli DoH) ----------------
+function Get-ActiveAdapters {
+    @(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object {
+        $_.Status -eq 'Up' -and
+        ($_.HardwareInterface -eq $true -or $_.InterfaceDescription -match 'Wi-Fi|Wireless|Ethernet|Realtek|Intel|Killer') -and
+        $_.Name -notmatch 'Loopback|vEthernet|WSL|Hyper-V|TAP|TUN|VPN|WARP|ZeroTier|Tailscale'
+    })
+}
+
+function SystemDns-IsCloudflare {
+    $adapters = @(Get-ActiveAdapters)
+    if ($adapters.Count -eq 0) { return $false }
+    foreach ($a in $adapters) {
+        $v4 = @(Get-DnsClientServerAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+                ForEach-Object { $_.ServerAddresses })
+        if ($v4 -contains '1.1.1.1') { return $true }
+    }
+    return $false
+}
+
+function Enable-CloudflareDoh {
+    if (-not (Get-Command Add-DnsClientDohServerAddress -ErrorAction SilentlyContinue)) { return $false }
+    $ok = $false
+    foreach ($ip in @('1.1.1.1', '1.0.0.1', '2606:4700:4700::1111', '2606:4700:4700::1001')) {
+        try {
+            $ex = Get-DnsClientDohServerAddress -ServerAddress $ip -ErrorAction SilentlyContinue
+            if ($ex) {
+                Set-DnsClientDohServerAddress -ServerAddress $ip -DohTemplate 'https://cloudflare-dns.com/dns-query' -AllowFallbackToUdp $true -AutoUpgrade $true -ErrorAction Stop | Out-Null
+            } else {
+                Add-DnsClientDohServerAddress -ServerAddress $ip -DohTemplate 'https://cloudflare-dns.com/dns-query' -AllowFallbackToUdp $true -AutoUpgrade $true -ErrorAction Stop | Out-Null
+            }
+            $ok = $true
+        } catch { }
+    }
+    return $ok
+}
+
+function Restore-SystemDns {
+    if (Test-Path $DnsBackup) {
+        try {
+            $items = @(Get-Content $DnsBackup -Raw -Encoding UTF8 | ConvertFrom-Json)
+            foreach ($it in $items) {
+                $id = [int]$it.ifIndex
+                $v4 = @($it.v4 | Where-Object { $_ })
+                $v6 = @($it.v6 | Where-Object { $_ })
+                if ($v4.Count -gt 0) { Set-DnsClientServerAddress -InterfaceIndex $id -ServerAddresses $v4 -ErrorAction SilentlyContinue }
+                else { Set-DnsClientServerAddress -InterfaceIndex $id -ResetServerAddresses -ErrorAction SilentlyContinue }
+                if ($v6.Count -gt 0) { Set-DnsClientServerAddress -InterfaceIndex $id -ServerAddresses $v6 -ErrorAction SilentlyContinue }
+            }
+        } catch { }
+        Remove-Item $DnsBackup -Force -ErrorAction SilentlyContinue
+    } else {
+        foreach ($a in @(Get-ActiveAdapters)) {
+            $v4 = @(Get-DnsClientServerAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+                    ForEach-Object { $_.ServerAddresses })
+            if ($v4 -contains '1.1.1.1') {
+                Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ResetServerAddresses -ErrorAction SilentlyContinue
+            }
+        }
+    }
+    Clear-DnsClientCache -ErrorAction SilentlyContinue
+}
+
+function Set-CloudflareSystemDns {
+    $adapters = @(Get-ActiveAdapters)
+    if ($adapters.Count -eq 0) {
+        Info 'Aktif ağ bağdaştırıcısı bulunamadı; sistem DNS değiştirilmedi.'
+        return $false
+    }
+    if (-not (Test-Path $DnsBackup)) {
+        $bak = @()
+        foreach ($a in $adapters) {
+            $v4 = @(Get-DnsClientServerAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+                    ForEach-Object { $_.ServerAddresses })
+            $v6 = @(Get-DnsClientServerAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv6 -ErrorAction SilentlyContinue |
+                    ForEach-Object { $_.ServerAddresses })
+            $bak += [pscustomobject]@{ ifIndex = $a.ifIndex; name = $a.Name; v4 = $v4; v6 = $v6 }
+        }
+        try { [IO.File]::WriteAllText($DnsBackup, ($bak | ConvertTo-Json -Depth 4), [Text.UTF8Encoding]::new($false)) } catch { }
+    }
+    $dohOk = Enable-CloudflareDoh
+    foreach ($a in $adapters) {
+        try {
+            $hasV6 = [bool](Get-NetIPAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv6 -ErrorAction SilentlyContinue |
+                            Where-Object { $_.PrefixOrigin -ne 'WellKnown' -and $_.IPAddress -notlike 'fe80*' })
+            $servers = @('1.1.1.1', '1.0.0.1')
+            if ($hasV6) { $servers += @('2606:4700:4700::1111', '2606:4700:4700::1001') }
+            Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ServerAddresses $servers -ErrorAction Stop
+        } catch {
+            Info "$($a.Name) DNS ayarı güncellenemedi: $($_.Exception.Message)"
+        }
+    }
+    Clear-DnsClientCache -ErrorAction SilentlyContinue
+    $verified = $false
+    for ($i = 0; $i -lt 2 -and -not $verified; $i++) {
+        foreach ($testName in @('cloudflare.com', 'google.com')) {
+            try {
+                $r = Resolve-DnsName -Name $testName -Type A -DnsOnly -ErrorAction Stop
+                if ($r) { $verified = $true; break }
+            } catch { }
+        }
+        if (-not $verified) { Start-Sleep -Milliseconds 500 }
+    }
+    if (-not $verified) {
+        Restore-SystemDns
+        Info 'Cloudflare sistem DNS bu hatta yanıt vermedi; internet kesilmesin diye eski DNS ayarına dönüldü.'
+        return $false
+    }
+    if ($dohOk) { Ok 'Sistem DNS Cloudflare (1.1.1.1 / 1.0.0.1 + şifreli DoH) olarak ayarlandı.' }
+    else { Ok 'Sistem DNS Cloudflare (1.1.1.1 / 1.0.0.1) olarak ayarlandı.' }
+    return $true
 }
 
 # ---------------- servisler ----------------
@@ -354,8 +470,9 @@ switch ($Action) {
         Step 'Cloudflare DNS'
         $dnsOk = $false
         try { Set-DnsRules $svc; Clear-DnsClientCache -ErrorAction SilentlyContinue; $dnsOk = Test-DnsRules $svc } catch { }
-        if ($dnsOk) { Ok 'Discord ve Roblox adresleri artık şifreli DNS (Cloudflare) ile bulunuyor. Diğer sitelerin DNS ayarı değişmedi.' }
+        if ($dnsOk) { Ok 'Discord ve Roblox adresleri artık şifreli DNS (Cloudflare) ile bulunuyor.' }
         else { Remove-DnsRules; Info 'DNS kuralı bu bilgisayarda kullanılamadı, hosts kayıtlarıyla devam ediliyor.' }
+        if (-not $SkipSystemDns) { Set-CloudflareSystemDns | Out-Null }
         ipconfig /flushdns | Out-Null
 
         if (-not $hostsOk) {
@@ -377,6 +494,8 @@ switch ($Action) {
         Ok 'Proxy ve otomatik başlatma kaldırıldı.'
         Remove-DnsRules
         Ok 'DNS kuralı kaldırıldı.'
+        Restore-SystemDns
+        Ok 'Sistem DNS ayarı eski (otomatik/DHCP) haline döndürüldü.'
         Remove-Item $StateFile, $DnsCache, $ReportFile -ErrorAction SilentlyContinue
         $blocked = $false
         if (Hosts-Active) { $blocked = -not (Write-Hosts (Remove-Block (Read-Hosts))) }
@@ -410,18 +529,32 @@ switch ($Action) {
         exit ([int]($code | Select-Object -Last 1))
     }
 
+    'cfdns' {
+        Step 'Cloudflare DNS'
+        Set-CloudflareSystemDns | Out-Null
+        ipconfig /flushdns | Out-Null
+    }
+
+    'resetdns' {
+        Step 'Cloudflare DNS'
+        Restore-SystemDns
+        ipconfig /flushdns | Out-Null
+        Ok 'Sistem DNS ayarı eski (otomatik/DHCP) haline döndürüldü.'
+    }
+
     'status' {
-        $h = Hosts-Active; $d = (Get-DnsRules).Count -gt 0; $p = Proxy-Running
+        $h = Hosts-Active; $d = (Get-DnsRules).Count -gt 0; $p = Proxy-Running; $sd = SystemDns-IsCloudflare
         $t = [bool](Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)
         $s = @(Get-InstalledServices)
         function Row($name, $ok, $text) {
-            Write-Host ('  {0,-22}: {1}' -f $name, $text) -ForegroundColor $(if ($ok) { 'Green' } else { 'Yellow' })
+            Write-Host ('  {0,-25}: {1}' -f $name, $text) -ForegroundColor $(if ($ok) { 'Green' } else { 'Yellow' })
         }
         function OnOff($v) { if ($v) { 'AÇIK' } else { 'KAPALI' } }
         Row 'Servisler' ($s.Count) $(if ($s.Count) { $s -join ' + ' } else { '-' })
         Row 'Proxy' $p (OnOff $p)
         Row 'Yönlendirme (hosts)' $h (OnOff $h)
         Row 'Cloudflare DNS kuralı' $d (OnOff $d)
+        Row 'Sistem DNS (Cloudflare)' $sd (OnOff $sd)
         Row 'Açılışta başlama' $t (OnOff $t)
         $c = @(Get-Conflicts)
         if ($c.Count) { Bad ('Çakışan program çalışıyor: ' + (@($c | ForEach-Object { $_.Name } | Select-Object -Unique) -join ', ')) }
@@ -439,6 +572,7 @@ switch ($Action) {
             services  = @(Get-InstalledServices)
             hosts     = [bool](Hosts-Active)
             dns       = [bool]((Get-DnsRules).Count)
+            sysdns    = [bool](SystemDns-IsCloudflare)
             proxy     = [bool](Proxy-Running)
             task      = [bool]$task
             mode      = $taskMode

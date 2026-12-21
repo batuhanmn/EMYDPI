@@ -3,7 +3,7 @@
 param([switch]$NoElevate)
 
 $ErrorActionPreference = 'Stop'
-$Version = '2.2.0'
+$Version = '2.3.0'
 $Dir     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Main    = Join-Path $Dir 'emydpi.ps1'
 $LogFile = Join-Path $Dir 'emydpi.log'
@@ -343,15 +343,25 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 
         <!-- AYARLAR -->
         <Grid x:Name="PageSet" Margin="28,46,28,24" Visibility="Collapsed">
-          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <StackPanel Margin="0,0,0,16">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <StackPanel Margin="0,0,0,14">
             <TextBlock Text="Ayarlar" Style="{StaticResource H1}"/>
             <TextBlock Style="{StaticResource Sub}" Margin="0,4,0,0" Text="Yöntemi Otomatik'te bırak. Elle seçim sadece sorun giderirken gerekir."/>
           </StackPanel>
-          <Border Grid.Row="1" Background="{StaticResource Card}" CornerRadius="10" Padding="10,10,6,10">
+          <Border Grid.Row="1" Background="{StaticResource Card}" CornerRadius="10" Padding="14,12" Margin="0,0,0,12">
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Sistem DNS (Cloudflare 1.1.1.1)" FontWeight="SemiBold" FontSize="13.5" Foreground="#ECEEF6"/>
+                <TextBlock x:Name="CfDnsSub" FontSize="12.5" Foreground="#A3A9BD" Margin="0,2,0,0" Text="Durum kontrol ediliyor..."/>
+              </StackPanel>
+              <Button x:Name="CfDnsBtn" Grid.Column="1" Style="{StaticResource Btn}" VerticalAlignment="Center" Content="Cloudflare'e geçir"/>
+            </Grid>
+          </Border>
+          <Border Grid.Row="2" Background="{StaticResource Card}" CornerRadius="10" Padding="10,10,6,10">
             <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"><StackPanel x:Name="ModePanel" Margin="0,0,8,0"/></ScrollViewer>
           </Border>
-          <Grid Grid.Row="2" Margin="0,14,0,0">
+          <Grid Grid.Row="3" Margin="0,14,0,0">
             <StackPanel Orientation="Horizontal">
               <Button x:Name="ApplyBtn" Style="{StaticResource Primary}" IsEnabled="False" Content="Yöntemi uygula"/>
               <Button x:Name="FolderBtn" Style="{StaticResource Btn}" Margin="10,0,0,0" Content="Klasörü aç"/>
@@ -533,7 +543,7 @@ function Start-Emy([string]$argLine, [scriptblock]$done, $panel, $scroll, [switc
 $script:busy = $false
 function Set-Busy([bool]$busy) {
     $script:busy = $busy
-    foreach ($b in 'InstallBtn', 'PowerBtn', 'CbDiscord', 'CbRoblox', 'UninstallBtn', 'TestBtn', 'ModePanel') { $ui[$b].IsEnabled = -not $busy }
+    foreach ($b in 'InstallBtn', 'PowerBtn', 'CbDiscord', 'CbRoblox', 'UninstallBtn', 'TestBtn', 'ModePanel', 'CfDnsBtn') { $ui[$b].IsEnabled = -not $busy }
     $win.Cursor = $(if ($busy) { [Windows.Input.Cursors]::AppStarting } else { $null })
     if ($busy) { $ui.ApplyBtn.IsEnabled = $false } else { Update-Buttons }
 }
@@ -621,7 +631,9 @@ function Show-Status($s) {
     }
     $m = [string]$s.mode
     $ui.ModeVal.Text = $(if (-not $m) { '-' } elseif ($m -eq 'auto') { 'Otomatik' + $(if ($s.learned) { " ($($s.learned))" }) } else { "$m (elle seçildi)" })
-    $ui.DnsVal.Text  = $(if ($s.dns) { 'Cloudflare, şifreli' } elseif ($s.hosts) { 'Şifreli (proxy içinde)' } else { '-' })
+    $ui.DnsVal.Text  = $(if ($s.sysdns) { 'Cloudflare 1.1.1.1 (sistem + şifreli)' } elseif ($s.dns) { 'Cloudflare, şifreli' } elseif ($s.hosts) { 'Şifreli (proxy içinde)' } else { '-' })
+    $ui.CfDnsSub.Text = $(if ($s.sysdns) { 'Açık: 1.1.1.1 / 1.0.0.1 (+ Windows 11 şifreli DoH)' } else { 'Kapalı: otomatik (DHCP) DNS kullanılıyor' })
+    $ui.CfDnsBtn.Content = $(if ($s.sysdns) { "Otomatik DNS'e dön" } else { "Cloudflare'e geçir" })
     $ui.TaskVal.Text = $(if ($s.task) { 'Kendiliğinden başlar' } else { '-' })
 
     $c = @($s.conflicts)
@@ -819,6 +831,11 @@ $ui.LogFilterBtn.Add_Click({
 })
 $ui.LogCopyBtn.Add_Click({
     if (Copy-Text ((@(Read-Log) | Select-Object -Last 150 | ForEach-Object { "$($_.T) $($_.L)" }) -join "`r`n")) { $ui.LogSum.Text = 'Son kayıtlar kopyalandı.' }
+})
+$ui.CfDnsBtn.Add_Click({
+    $act = $(if ($script:status -and $script:status.sysdns) { 'resetdns' } else { 'cfdns' })
+    Go 'NavHome'; Show-Work $true
+    Start-Emy "-Action $act" $AfterAction $ui.WorkList $ui.WorkScroll
 })
 $ui.FolderBtn.Add_Click({ Start-Process explorer.exe -ArgumentList "`"$Dir`"" })
 $ui.RepoBtn.Add_Click({ Open-Url $Repo })
