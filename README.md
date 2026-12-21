@@ -16,12 +16,12 @@
   <img src="https://img.shields.io/badge/Discord-%E2%9C%93-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord">
   <img src="https://img.shields.io/badge/Roblox-%E2%9C%93-000000?style=flat-square&logo=roblox&logoColor=white" alt="Roblox">
   <img src="https://img.shields.io/badge/Cloudflare%20DoH-%E2%9C%93-F38020?style=flat-square&logo=cloudflare&logoColor=white" alt="Cloudflare DoH">
-  <img src="https://img.shields.io/badge/21%20DPI%20Y%C3%B6ntemi-Otomatik-2F8F57?style=flat-square" alt="21 DPI Yöntemi">
+  <img src="https://img.shields.io/badge/17%20DPI%20Y%C3%B6ntemi-Otomatik-2F8F57?style=flat-square" alt="17 DPI Yöntemi">
 </p>
 
 <p align="center">
   <a href="https://github.com/yigitislamoglu/EMYDPI/releases/latest/download/EMYDPI.zip">
-    <img src="https://img.shields.io/badge/%E2%AC%87%20%C4%B0ND%C4%B0R-EMYDPI.zip%20(v2.1.3)-5865F2?style=for-the-badge" alt="İndir" height="44">
+    <img src="https://img.shields.io/badge/%E2%AC%87%20%C4%B0ND%C4%B0R-EMYDPI.zip%20(v2.2.0)-5865F2?style=for-the-badge" alt="İndir" height="44">
   </a>
 </p>
 
@@ -33,9 +33,9 @@ Sadece seçtiğin servislerin trafiğine dokunur; diğer siteleri, sistem DNS ay
 | | |
 |---|---|
 | 🎮 **Discord + Roblox** | İkisi birden ya da sadece biri. İstediğin zaman arayüzden açıp kapatabilirsin. |
-| 📡 **Vodafone dahil her operatöre uyum** | Türk Telekom, Superonline, Vodafone Net, Vodafone Mobil, TurkNet, Kablonet… **21 farklı DPI yöntemini** paralel olarak dener, hattında çalışan en hızlı yöntemi **~2,5 saniyede** bulup kaydeder. |
+| 📡 **Vodafone dahil her operatöre uyum** | Türk Telekom, Superonline, Vodafone Net, Vodafone Mobil, TurkNet, Kablonet… **17 farklı DPI yöntemini** paralel olarak dener, hattında çalışan en hızlı yöntemi **~2,5 saniyede** bulup kaydeder. |
 | ☁️ **Cloudflare öncelikli şifreli DNS** | Sadece Discord ve Roblox sorgularını Windows NRPT kuralıyla şifreli DNS'e (önce Cloudflare, engellenirse Google / AdGuard / Quad9 — toplam **9 sunucu**) yönlendirir. Diğer sitelerin DNS ayarı değişmez. |
-| 🩺 **Tek tuşla Bağlantı testi** | Tüm DNS sunucularını, 21 yöntemi ve Discord/Roblox bağlantılarını tek ekranda test eder, en iyi yöntemi kaydeder. |
+| 🩺 **Tek tuşla Bağlantı testi** | Tüm DNS sunucularını, 17 yöntemi ve Discord/Roblox bağlantılarını tek ekranda test eder, en iyi yöntemi kaydeder. |
 | 🧩 **Harici dosya ve sürücü yok** | `.exe`, `.dll` veya WinDivert sürücüsü içermez. Sadece Windows'un yerleşik PowerShell + .NET bileşenleri; her satır okunabilir. |
 | 🔒 **VPN değil, ping artmaz** | Trafik başka bir sunucuya gitmez; doğrudan Discord ve Roblox'a bağlanırsın. |
 | ⚡ **Kur ve unut** | Bilgisayar açıldığında arka planda, pencere açmadan kendiliğinden başlar. |
@@ -236,14 +236,14 @@ Get-FileHash .\EMYDPI.zip -Algorithm SHA256
 ```
 
 <!-- SHA256_TABLE_START -->
-| Dosya (v2.1.3) | SHA256 | VirusTotal |
+| Dosya (v2.2.0) | SHA256 | VirusTotal |
 |---|---|---|
-| `EMYDPI.bat` | `0cb1b9097c02a221907ccf43473d4471c36028c4f91ead8c51ee95ffbe0ece01` | [Doğrula](https://www.virustotal.com/gui/file/0cb1b9097c02a221907ccf43473d4471c36028c4f91ead8c51ee95ffbe0ece01) |
-| `emydpi.ps1` | `4e9b503a317ee56d03f6b4f41802ccf7cf03742da115f29f1842046cc5c00955` | [Doğrula](https://www.virustotal.com/gui/file/4e9b503a317ee56d03f6b4f41802ccf7cf03742da115f29f1842046cc5c00955) |
-| `emydpi-gui.ps1` | `ed8ef46d24896e7b6579805880d73e8a4d6b28669b901bb3d6722442c9053ec6` | [Doğrula](https://www.virustotal.com/gui/file/ed8ef46d24896e7b6579805880d73e8a4d6b28669b901bb3d6722442c9053ec6) |
-| `emydpi-proxy.ps1` | `2b1f9ebbbad31c027ce4eaa25371237799ed55352300b9051deea1b679c5613b` | [Doğrula](https://www.virustotal.com/gui/file/2b1f9ebbbad31c027ce4eaa25371237799ed55352300b9051deea1b679c5613b) |
-| `emydpi-proxy.cs` | `903d38b90fdaa8b4bcd6588ce02980261b97ec74978375e4afab7b6e7211936c` | [Doğrula](https://www.virustotal.com/gui/file/903d38b90fdaa8b4bcd6588ce02980261b97ec74978375e4afab7b6e7211936c) |
-| `linux/emydpi.py` | `3dc54343e814b4185aec2010789b12acc482081a82930bea2ef15293c20c8dd3` | [Doğrula](https://www.virustotal.com/gui/file/3dc54343e814b4185aec2010789b12acc482081a82930bea2ef15293c20c8dd3) |
+| `EMYDPI.bat` | `277f00b7033664fd1fdd95ca44ec9e0692b01f710f0cba8c9862a8e9299ce547` | [Doğrula](https://www.virustotal.com/gui/file/277f00b7033664fd1fdd95ca44ec9e0692b01f710f0cba8c9862a8e9299ce547) |
+| `emydpi.ps1` | `6ec1b0f207f31875331eef2ba9e678e9d3ce546d314c68a28785ae29d470c11f` | [Doğrula](https://www.virustotal.com/gui/file/6ec1b0f207f31875331eef2ba9e678e9d3ce546d314c68a28785ae29d470c11f) |
+| `emydpi-gui.ps1` | `182bfe389724781fa5f1ac305d94cf8e879af3ef9fb773389856e9132924b2bf` | [Doğrula](https://www.virustotal.com/gui/file/182bfe389724781fa5f1ac305d94cf8e879af3ef9fb773389856e9132924b2bf) |
+| `emydpi-proxy.ps1` | `a529acf7fb59b9cbfcfc8f38cd423320ecdde2ced5fa662c7f6d8a446dc2dcbf` | [Doğrula](https://www.virustotal.com/gui/file/a529acf7fb59b9cbfcfc8f38cd423320ecdde2ced5fa662c7f6d8a446dc2dcbf) |
+| `emydpi-proxy.cs` | `111b47a1c42c80b649faea09a190f67d2dc6b1573eedec768d4eba68552582df` | [Doğrula](https://www.virustotal.com/gui/file/111b47a1c42c80b649faea09a190f67d2dc6b1573eedec768d4eba68552582df) |
+| `linux/emydpi.py` | `b9ce8ae6db09b52397e792f6f19cfaea8f962b0c05100733cfa46a81b64415f8` | [Doğrula](https://www.virustotal.com/gui/file/b9ce8ae6db09b52397e792f6f19cfaea8f962b0c05100733cfa46a81b64415f8) |
 | `linux/emydpi.sh` | `da10283469c433c7cbb77cb156c7878ae34539651a95ce031cb0b5f334baac13` | [Doğrula](https://www.virustotal.com/gui/file/da10283469c433c7cbb77cb156c7878ae34539651a95ce031cb0b5f334baac13) |
 <!-- SHA256_TABLE_END -->
 

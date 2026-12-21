@@ -21,8 +21,8 @@ import threading
 import time
 import urllib.request
 
-VERSION = "2.1.3"
-STATE_VERSION = "v7:"
+VERSION = "2.2.0"
+STATE_VERSION = "v8:"
 
 BEGIN_MARK = "# >>> EMYDPI BASLANGIC (otomatik - elle duzenlemeyin)"
 END_MARK = "# <<< EMYDPI BITIS"
@@ -85,7 +85,8 @@ DISCORD_FALLBACK = ["162.159.135.232", "162.159.136.232", "162.159.137.232", "16
 
 # Linux'ta root/CAP_NET_RAW olmadan da tüm kullanıcı alanı stratejileri çalışır
 STRATEGIES = [
-    "oob2", "oob", "split2", "splitsni", "disordersni", "disordertls", "disorder",
+    "splitsni", "split2", "oob2", "oob", "oobmid", "oobdis", "disoob", "disoobsni", "splitdis", "oobtls",
+    "disordersni", "disordertls", "disorder",
     "tlsrec", "recfrag", "multi", "frag",
 ]
 
@@ -356,29 +357,71 @@ def send_lost(sock, data):
         sock.setsockopt(socket.IPPROTO_IP, socket.IP_TTL, old_ttl)
 
 
+def send_bye_oob(sock, data):
+    sock.send(data + b"a", socket.MSG_OOB)
+
+
+def send_dis_oob(sock, data):
+    old_ttl = sock.getsockopt(socket.IPPROTO_IP, socket.IP_TTL)
+    sock.setsockopt(socket.IPPROTO_IP, socket.IP_TTL, 1)
+    try:
+        send_bye_oob(sock, data)
+        time.sleep(0.005)
+    finally:
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_TTL, old_ttl)
+
+
 def send_client_hello(sock, hdr, body, name_off, name_len, strategy):
     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    a = name_off + 1
     split_at = max(1, min(len(body) - 1, name_off + max(1, name_len // 2)))
     all_pkt = hdr + body
 
     if strategy == "oob2":
-        send_all(sock, all_pkt[:6])
-        sock.send(b"\x00", socket.MSG_OOB)
-        send_all(sock, all_pkt[6:])
+        send_bye_oob(sock, all_pkt[:1])
+        time.sleep(0.005)
+        send_all(sock, all_pkt[1:])
     elif strategy == "oob":
-        pos = 5 + name_off + 1
-        send_all(sock, all_pkt[:pos])
-        sock.send(b"\x00", socket.MSG_OOB)
-        send_all(sock, all_pkt[pos:])
+        send_bye_oob(sock, all_pkt[:5 + a])
+        time.sleep(0.005)
+        send_all(sock, all_pkt[5 + a:])
+    elif strategy == "oobmid":
+        send_bye_oob(sock, all_pkt[:5 + split_at])
+        time.sleep(0.005)
+        send_all(sock, all_pkt[5 + split_at:])
+    elif strategy == "oobdis":
+        cut1 = 5 + a
+        dlen = min(2, len(all_pkt) - cut1 - 1)
+        send_bye_oob(sock, all_pkt[:cut1])
+        time.sleep(0.004)
+        if dlen > 0:
+            send_lost(sock, all_pkt[cut1:cut1 + dlen])
+        send_all(sock, all_pkt[cut1 + dlen:])
+    elif strategy == "disoob":
+        send_dis_oob(sock, all_pkt[:1])
+        send_all(sock, all_pkt[1:])
+    elif strategy == "disoobsni":
+        send_dis_oob(sock, all_pkt[:5 + a])
+        send_all(sock, all_pkt[5 + a:])
+    elif strategy == "splitdis":
+        cut2 = min(len(all_pkt) - 1, 5 + name_off + 2)
+        send_all(sock, all_pkt[:1])
+        time.sleep(0.004)
+        send_lost(sock, all_pkt[1:cut2])
+        send_all(sock, all_pkt[cut2:])
+    elif strategy == "oobtls":
+        send_bye_oob(sock, tls_record(hdr, body[:a]))
+        time.sleep(0.005)
+        send_all(sock, tls_record(hdr, body[a:]))
     elif strategy == "disorder":
         send_lost(sock, all_pkt[:2])
         send_all(sock, all_pkt[2:])
     elif strategy == "disordersni":
-        send_lost(sock, all_pkt[:5 + split_at])
-        send_all(sock, all_pkt[5 + split_at:])
+        send_lost(sock, all_pkt[:5 + a])
+        send_all(sock, all_pkt[5 + a:])
     elif strategy == "disordertls":
-        send_lost(sock, tls_record(hdr, body[:split_at]))
-        send_all(sock, tls_record(hdr, body[split_at:]))
+        send_lost(sock, tls_record(hdr, body[:a]))
+        send_all(sock, tls_record(hdr, body[a:]))
     elif strategy == "split2":
         send_all(sock, all_pkt[:2])
         time.sleep(0.005)

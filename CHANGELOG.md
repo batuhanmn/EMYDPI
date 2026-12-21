@@ -1,5 +1,21 @@
 # Değişiklik Günlüğü
 
+## [2.2.0] - 2026-12-21
+
+### Yeni
+- 🚀 **Gerçek ByeDPI/Zapret motoru (17 çalışan yöntem):** Windows 11'de `%0` çalışan kırık `TransmitFile` / `fake*` / `mix*` yöntemleri kaldırıldı (artık `%TEMP%` geçici dosya ve 2-slot darboğazı yok). Yerine gerçek `hufrea/byedpi` (`send_oob`: tek `MSG_OOB` paketi + `'a'`) ve Vodafone topluluk profilleri eklendi:
+  - `splitsni`, `split2` (hem Cloudflare hem Google Cloud'da çalışan en hızlı yöntemler)
+  - `oob2` (`-o1`), `oob` (`-o1+s`), `oobmid`
+  - `oobdis` (`-o1+s -d3+s`, Vodafone profili)
+  - `disoob` (`-q1`), `disoobsni` (`-q1+s`)
+  - `splitdis` (`-s1 -d2+s`), `oobtls` (`--tlsrec 1+s --oob 1+s`)
+  - `disordersni`, `disordertls`, `disorder`, `tlsrec`, `recfrag`, `multi`, `frag`
+- 🐧 **Linux / Fedora motoru (`linux/emydpi.py`):** Aynı 17 stratejiyle güncellendi.
+
+### Düzeltilenler
+- **Google Cloud (`stable.dl2.discordapp.net`) OOB uyumsuzluğu çözüldü:** Discord masaüstü güncelleyicisinin bağlandığı Google Cloud (`34.126.226.51`) tüm TCP `URG`/`OOB` yöntemlerini reddettiği için `splitsni` / `split2` en başa alındı; `BuildOrder()` ve `Diagnose()` içinde `*.dl2.discordapp.net` için otomatik OOB'siz yedek deneme eklendi.
+- **Bağlantı testi doğrulaması:** `updates.discord.com` ve `stable.dl2.discordapp.net` artık `Bağlantı testi` uç noktalarında da doğrulanıyor (9/9 Discord + Roblox).
+
 ## [2.1.3] - 2026-12-21
 
 ### Düzeltilenler
@@ -137,6 +153,7 @@
 - Tek menülü `.bat`: kur, kaldır, başlat, durdur, log.
 - Antivirüs `hosts` dosyasını koruyorsa anlaşılır hata mesajı verir; `hosts` zaten doğruysa dosyaya dokunmaz.
 
+[2.2.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.2.0
 [2.1.3]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.1.3
 [2.1.2]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.1.2
 [2.1.1]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.1.1

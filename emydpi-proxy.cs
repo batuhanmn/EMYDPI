@@ -26,34 +26,37 @@ using System.Threading;
 
 public static class EmyProxy
 {
-    public const string Version = "2.1.3";
+    public const string Version = "2.2.0";
 
     static readonly object LogLock = new object();
     static string LogPath, StatePath, DnsPath;
     static string Mode = "auto";
 
     // ================= yöntemler =================
-    // oob2     : kaydın 1. baytından sonra 1 bayt TCP "acil veri" (URG). Sunucu bu baytı akıştan atar, DPI akışı
-    //            yanlış birleştirir. Yerel antivirüslerin HTTPS taramasına da takılmaz.
-    // oob      : aynısı, acil bayt alan adının 1. harfinden sonra.
-    // disorder    : ilk 2 bayt TTL=1 ile gönderilir ve yolda kaybolur; Windows onu sonradan tekrar yollar.
-    // disordersni : alan adının 1. harfine kadar TTL=1 ile düşürülür; alan adının devamı DPI'ya önce ulaşır.
+    // Yöntemler (en hızlıdan en agresife):
+    // oob2        : ByeDPI -o1 (1. bayt + 'a' tek MSG_OOB paketi). En hızlısı; Kaspersky ile uyumlu.
+    // oob         : ByeDPI -o1+s (alan adının 1. harfi + 'a' tek MSG_OOB paketi).
+    // oobmid      : ByeDPI -o(mid) (alan adının ortası + 'a' tek MSG_OOB paketi).
+    // oobdis      : ByeDPI -o1+s -d3+s (Vodafone profili: SNI+1 OOB, ardından 2 bayt TTL=1 disorder).
+    // disoob      : ByeDPI -q1 (TTL=1 + tek MSG_OOB paketi 1. baytta).
+    // disoobsni   : ByeDPI -q1+s (TTL=1 + tek MSG_OOB paketi SNI+1'de).
+    // splitdis    : ByeDPI -s1 -d2+s (1 bayt bölme + SNI+2'ye kadar TTL=1 disorder).
+    // oobtls      : ByeDPI --tlsrec 1+s --oob 1+s (iki TLS kaydı + ilk kayıtta OOB).
+    // split2      : Zapret multisplit pos=2 (ilk 2 bayt ayrı TCP parçası).
+    // splitsni    : 2. bayt ve alan adının ortasından 3 TCP parçası.
+    // disordersni : alan adının 1. harfine kadar TTL=1 ile düşürülür; devamı DPI'ya önce ulaşır.
     // disordertls : tlsrec + disordersni (iki TLS kaydı, ilk kayıt TTL=1 ile düşürülüp ters sırayla gider).
-    // fake / 3..8 : önce zararsız alan adlı SAHTE ClientHello kısa ömürlü (TTL=3..8) gönderilir.
-    // mix / 4,6,7 : tlsrec + disorder + fake bir arada (TTL=5, 4, 6, 7).
+    // disorder    : ilk 2 bayt TTL=1 ile düşürülüp ters sırayla gider.
     // tlsrec      : ClientHello alan adının 1. harfinden iki TLS kaydına bölünür.
     // recfrag     : tlsrec + alan adı bitene kadar 1 baytlık TCP parçaları.
     // multi       : alan adı 3 baytlık çok sayıda TLS kaydına bölünür.
-    // split2      : paketin ilk 2 baytı ayrı TCP parçası olarak gönderilir (Vodafone/zapret multisplit).
-    // splitsni    : paket 2. bayt ve alan adının ortasından 3 TCP parçasına bölünür.
     // frag        : alan adı bitene kadar 1 baytlık TCP parçaları.
     static readonly string[] Strategies = {
-        "oob2", "oob", "split2", "splitsni", "disordersni", "disordertls", "disorder",
-        "fake", "fake4", "fake6", "fake7", "fake3", "fake8",
-        "mix", "mix4", "mix6", "mix7",
+        "splitsni", "split2", "oob2", "oob", "oobmid", "oobdis", "disoob", "disoobsni", "splitdis", "oobtls",
+        "disordersni", "disordertls", "disorder",
         "tlsrec", "recfrag", "multi", "frag"
     };
-    const string StateVersion = "v7:";
+    const string StateVersion = "v8:";
     const int ConnectTimeoutMs = 3000;
     const int ReplyTimeoutMs = 3000;
 
@@ -624,99 +627,31 @@ public static class EmyProxy
         s.Ttl = ttl;
     }
 
-    [DllImport("mswsock.dll", SetLastError = true)]
-    static extern bool TransmitFile(IntPtr socket, IntPtr file, int bytes, int perSend, IntPtr overlapped, IntPtr buffers, int flags);
-    [DllImport("kernel32.dll")]
-    static extern uint WaitForSingleObject(IntPtr h, uint ms);
-    [DllImport("kernel32.dll")]
-    static extern IntPtr CreateEvent(IntPtr sa, bool manual, bool initial, string name);
-    [DllImport("kernel32.dll")]
-    static extern bool CloseHandle(IntPtr h);
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    static extern IntPtr CreateFile(string name, uint access, uint share, IntPtr sa, uint mode, uint flags, IntPtr template);
-    [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool WriteFile(IntPtr h, byte[] b, int n, out int written, IntPtr overlapped);
-    [DllImport("kernel32.dll", SetLastError = true)]
-    static extern uint SetFilePointer(IntPtr h, int low, IntPtr high, uint origin);
-    static void PutFile(IntPtr h, byte[] b, int off, int len)
+    // Gerçek ByeDPI send_oob: verinin sonuna 1 bayt ('a') ekleyip TEK bir MSG_OOB TCP segmentiyle gönderir.
+    // Sunucu URG işaretçisindeki 'a' baytını akıştan atar; DPI ise URG'yi yoksayıp bozuk alan adı okur.
+    static void SendByeOob(Socket s, byte[] b, int off, int len)
     {
-        byte[] part = new byte[len];
-        Array.Copy(b, off, part, 0, len);
-        int w;
-        SetFilePointer(h, 0, IntPtr.Zero, 0);
-        if (!WriteFile(h, part, len, out w, IntPtr.Zero) || w != len) throw new IOException("geçici dosya yazılamadı");
+        byte[] tmp = new byte[len + 1];
+        Array.Copy(b, off, tmp, 0, len);
+        tmp[len] = (byte)'a';
+        s.Send(tmp, 0, len + 1, SocketFlags.OutOfBand);
     }
-    // İstemci Windows'larda aynı anda en fazla 2 TransmitFile çalışır; fazlası sırada beklerse sahte veri gitmez
-    static readonly Semaphore FakeSlots = new Semaphore(2, 2);
 
-    // Sahte veriyi kısa ömürlü paketle gönderir, aynı yere gerçek veriyi koyar.
-    // Windows dosyadan gönderilen veriyi kopyalamaz: paket yolda kaybolup tekrar gönderildiğinde dosyanın
-    // güncel içeriği (gerçek veri) gider. Böylece sürücü veya yönetici yetkisi olmadan sahte paket gönderilebilir.
-    static void SendFake(Socket s, byte[] real, byte[] fake, int off, int len, short fakeTtl)
+    // ByeDPI disoob (-q): TTL=1 + tek parça MSG_OOB bir arada.
+    static void SendDisOob(Socket s, byte[] b, int off, int len)
     {
-        if (!FakeSlots.WaitOne(12000)) throw new IOException("sahte paket sırası dolu");
-        string path = Path.Combine(Path.GetTempPath(), "emydpi-" + Guid.NewGuid().ToString("N") + ".tmp");
-        IntPtr fh = new IntPtr(-1), ov = IntPtr.Zero, ev = IntPtr.Zero;
         short ttl = s.Ttl;
-        bool started = false;
-        try
-        {
-            // okuma+yazma, yeni dosya, geçici + kapanınca silinir
-            fh = CreateFile(path, 0xC0000000, 7, IntPtr.Zero, 1, 0x04000100, IntPtr.Zero);
-            if (fh == new IntPtr(-1)) throw new IOException("geçici dosya açılamadı");
-            PutFile(fh, fake, off, len);
-            SetFilePointer(fh, 0, IntPtr.Zero, 0);
-            int size = Marshal.SizeOf(typeof(NativeOverlapped));
-            ov = Marshal.AllocHGlobal(size);
-            for (int i = 0; i < size; i++) Marshal.WriteByte(ov, i, 0);
-            ev = CreateEvent(IntPtr.Zero, true, false, null);
-            NativeOverlapped no = new NativeOverlapped(); no.EventHandle = ev;
-            Marshal.StructureToPtr(no, ov, false);
-            s.Ttl = fakeTtl;
-            if (!TransmitFile(s.Handle, fh, len, len, ov, IntPtr.Zero, 0x20 | 0x04))
-            {
-                int err = Marshal.GetLastWin32Error();
-                if (err != 997) throw new IOException("TransmitFile " + err);      // 997: işlem sürüyor
-            }
-            started = true;
-            Thread.Sleep(15);
-            PutFile(fh, real, off, len);
-        }
-        finally
-        {
-            try { s.Ttl = ttl; } catch { }
-            IntPtr f = fh, o = ov, e = ev; bool st = started;
-            ThreadPool.QueueUserWorkItem(delegate
-            {
-                // veri karşıya ulaşana (veya bağlantı kapanana) kadar dosya açık kalmalı
-                bool done = !st || WaitForSingleObject(e, 15000) == 0;
-                FakeSlots.Release();
-                if (!done) return;                          // hâlâ kullanımda: belleği bırakma
-                if (f != new IntPtr(-1)) CloseHandle(f);
-                if (o != IntPtr.Zero) Marshal.FreeHGlobal(o);
-                if (e != IntPtr.Zero) CloseHandle(e);
-            });
-        }
-    }
-
-    // ClientHello'nun aynı uzunlukta, engelsiz bir ad taşıyan kopyası
-    static byte[] MakeFake(byte[] data, int nameAt, int nameLen)
-    {
-        byte[] f = (byte[])data.Clone();
-        Random rnd = new Random(Guid.NewGuid().GetHashCode());
-        const string tail = ".com";
-        for (int i = 0; i < nameLen; i++)
-        {
-            int t = i - (nameLen - tail.Length);
-            f[nameAt + i] = (byte)(t >= 0 ? tail[t] : (char)('a' + rnd.Next(26)));
-        }
-        return f;
+        s.Ttl = 1;
+        SendByeOob(s, b, off, len);
+        Thread.Sleep(5);
+        s.Ttl = ttl;
     }
 
     static void SendHello(Socket ss, string strategy, byte[] hdr, byte[] body, int nameOff, int nameLen)
     {
         int recLen = body.Length;
         int a = nameOff + 1;
+        int mid = nameOff + Math.Max(1, nameLen / 2);
         byte[] all = new byte[5 + recLen];
         Array.Copy(hdr, all, 5); Array.Copy(body, 0, all, 5, recLen);
 
@@ -725,15 +660,55 @@ public static class EmyProxy
             case "plain":
                 Send(ss, all, 0, all.Length);
                 break;
-            case "oob":
             case "oob2":
+                SendByeOob(ss, all, 0, 1);
+                Thread.Sleep(5);
+                Send(ss, all, 1, all.Length - 1);
+                break;
+            case "oob":
+                SendByeOob(ss, all, 0, 5 + a);
+                Thread.Sleep(5);
+                Send(ss, all, 5 + a, all.Length - (5 + a));
+                break;
+            case "oobmid":
+                SendByeOob(ss, all, 0, 5 + mid);
+                Thread.Sleep(5);
+                Send(ss, all, 5 + mid, all.Length - (5 + mid));
+                break;
+            case "oobdis": // ByeDPI Vodafone profili: -o1+s -d3+s
                 {
-                    int cut = strategy == "oob" ? 5 + a : 1;
-                    Send(ss, all, 0, cut);
-                    if (strategy == "oob2") Thread.Sleep(5);
-                    ss.Send(new byte[] { 0 }, 0, 1, SocketFlags.OutOfBand);   // sunucu bu baytı akıştan atar
-                    if (strategy == "oob2") Thread.Sleep(5);
-                    Send(ss, all, cut, all.Length - cut);
+                    int cut1 = 5 + a;
+                    int dlen = Math.Min(2, all.Length - cut1 - 1);
+                    SendByeOob(ss, all, 0, cut1);
+                    Thread.Sleep(4);
+                    if (dlen > 0) SendLost(ss, all, cut1, dlen);
+                    Send(ss, all, cut1 + dlen, all.Length - (cut1 + dlen));
+                    break;
+                }
+            case "disoob": // ByeDPI -q1
+                SendDisOob(ss, all, 0, 1);
+                Send(ss, all, 1, all.Length - 1);
+                break;
+            case "disoobsni": // ByeDPI -q1+s
+                SendDisOob(ss, all, 0, 5 + a);
+                Send(ss, all, 5 + a, all.Length - (5 + a));
+                break;
+            case "splitdis": // ByeDPI -s1 -d2+s
+                {
+                    int cut2 = Math.Min(all.Length - 1, 5 + nameOff + 2);
+                    Send(ss, all, 0, 1);
+                    Thread.Sleep(4);
+                    SendLost(ss, all, 1, cut2 - 1);
+                    Send(ss, all, cut2, all.Length - cut2);
+                    break;
+                }
+            case "oobtls": // ByeDPI --tlsrec 1+s --oob 1+s
+                {
+                    byte[] r1 = Record(hdr, body, 0, a);
+                    byte[] r2 = Record(hdr, body, a, recLen - a);
+                    SendByeOob(ss, r1, 0, r1.Length);
+                    Thread.Sleep(5);
+                    Send(ss, r2, 0, r2.Length);
                     break;
                 }
             case "disorder":
@@ -752,35 +727,6 @@ public static class EmyProxy
                     Send(ss, r2, 0, r2.Length);
                     break;
                 }
-            case "fake":
-            case "fake3":
-            case "fake4":
-            case "fake6":
-            case "fake7":
-            case "fake8":
-                {
-                    short t = (short)(strategy == "fake" ? 5 : int.Parse(strategy.Substring(4)));
-                    byte[] fk = MakeFake(all, 5 + nameOff, nameLen);
-                    Send(ss, all, 0, 2);
-                    SendFake(ss, all, fk, 2, all.Length - 5, t);
-                    // 3 ayrı 1 baytlık parça: sunucudan 3 DupACK -> anında TCP Fast Retransmit
-                    for (int k = all.Length - 3; k < all.Length; k++) { Send(ss, all, k, 1); Thread.Sleep(2); }
-                    break;
-                }
-            case "mix":
-            case "mix4":
-            case "mix6":
-            case "mix7":
-                {
-                    short t = (short)(strategy == "mix" ? 5 : int.Parse(strategy.Substring(3)));
-                    byte[] fb = MakeFake(body, nameOff, nameLen);
-                    byte[] two = Join(Record(hdr, body, 0, a), Record(hdr, body, a, recLen - a));
-                    byte[] fk = Join(Record(hdr, fb, 0, a), Record(hdr, fb, a, recLen - a));
-                    SendLost(ss, two, 0, 2);
-                    SendFake(ss, two, fk, 2, two.Length - 5, t);
-                    for (int k = two.Length - 3; k < two.Length; k++) { Send(ss, two, k, 1); Thread.Sleep(2); }
-                    break;
-                }
             case "split2":
                 Send(ss, all, 0, 2);
                 Thread.Sleep(5);
@@ -789,9 +735,9 @@ public static class EmyProxy
             case "splitsni":
                 Send(ss, all, 0, 2);
                 Thread.Sleep(4);
-                Send(ss, all, 2, 5 + a - 2);
+                Send(ss, all, 2, 5 + mid - 2);
                 Thread.Sleep(4);
-                Send(ss, all, 5 + a, all.Length - (5 + a));
+                Send(ss, all, 5 + mid, all.Length - (5 + mid));
                 break;
             case "tlsrec":
                 Send(ss, Record(hdr, body, 0, a), 0, 5 + a);
@@ -938,38 +884,16 @@ public static class EmyProxy
         finally { try { s.Close(); } catch { } }
     }
 
-    static bool UsesFake(string s) { return s.StartsWith("fake") || s.StartsWith("mix"); }
-
     static int[] ProbeAll(string host, string ip, string[] strategies)
     {
         int[] res = new int[strategies.Length];
-        List<Thread> ts = new List<Thread>();
-        Queue<int> fakeQ = new Queue<int>();
+        Thread[] ts = new Thread[strategies.Length];
         for (int i = 0; i < strategies.Length; i++)
         {
-            if (UsesFake(strategies[i])) { fakeQ.Enqueue(i); continue; }
             int k = i;
-            Thread t = new Thread(delegate () { res[k] = Probe(host, ip, strategies[k]); }, 256 * 1024);
-            t.IsBackground = true;
-            t.Start();
-            ts.Add(t);
-        }
-        // Windows aynı anda en fazla 2 TransmitFile desteklediği için sahte paket yöntemleri 2'şerli sırayla denenir
-        int workers = Math.Min(2, fakeQ.Count);
-        for (int w = 0; w < workers; w++)
-        {
-            Thread t = new Thread(delegate ()
-            {
-                while (true)
-                {
-                    int k;
-                    lock (fakeQ) { if (fakeQ.Count == 0) return; k = fakeQ.Dequeue(); }
-                    res[k] = Probe(host, ip, strategies[k]);
-                }
-            }, 256 * 1024);
-            t.IsBackground = true;
-            t.Start();
-            ts.Add(t);
+            ts[i] = new Thread(delegate () { res[k] = Probe(host, ip, strategies[k]); }, 256 * 1024);
+            ts[i].IsBackground = true;
+            ts[i].Start();
         }
         foreach (Thread t in ts) t.Join();
         return res;
@@ -1046,8 +970,17 @@ public static class EmyProxy
         {
             HashSet<int> dead;
             HostDead.TryGetValue(host, out dead);
+            // Google Cloud (*.dl2.discordapp.net) TCP URG/OOB baytını reddettiği için önce OOB'siz yöntemler denenir
+            if (host.EndsWith(".dl2.discordapp.net") && Strategies[Learned].Contains("oob"))
+            {
+                foreach (string fb in new string[] { "splitsni", "split2", "splitdis" })
+                {
+                    int fi = Array.IndexOf(Strategies, fb);
+                    if (fi >= 0 && (dead == null || !dead.Contains(fi)) && !order.Contains(fi)) order.Add(fi);
+                }
+            }
             int h;
-            if (HostLearned.TryGetValue(host, out h) && (dead == null || !dead.Contains(h))) order.Add(h);
+            if (HostLearned.TryGetValue(host, out h) && (dead == null || !dead.Contains(h)) && !order.Contains(h)) order.Add(h);
             if (dead == null || !dead.Contains(Learned)) { if (!order.Contains(Learned)) order.Add(Learned); }
             if (order.Count == 0)
             {
@@ -1306,16 +1239,26 @@ public static class EmyProxy
 
         Out("# Servisler (" + Strategies[best] + " ile)");
         List<string> hosts = new List<string>();
-        if (discord) hosts.AddRange(new string[] { "discord.com", "gateway.discord.gg", "cdn.discordapp.com", "media.discordapp.net" });
+        if (discord) hosts.AddRange(new string[] { "discord.com", "updates.discord.com", "stable.dl2.discordapp.net", "gateway.discord.gg", "cdn.discordapp.com", "media.discordapp.net" });
         if (roblox) hosts.AddRange(new string[] { "www.roblox.com", "auth.roblox.com", "gamejoin.roblox.com" });
         int bad = 0;
         foreach (string h in hosts)
         {
             string[] hi = Resolve(h);
-            int r = hi == null ? -2 : Probe(h, hi[0], Strategies[best]);
-            if (r < 0 && hi != null) r = Probe(h, hi[hi.Length - 1], Strategies[best]);
+            string used = Strategies[best];
+            int r = hi == null ? -2 : Probe(h, hi[0], used);
+            if (r < 0 && hi != null && hi.Length > 1) r = Probe(h, hi[hi.Length - 1], used);
+            string note = "";
+            if (r < 0 && hi != null && used.Contains("oob"))
+            {
+                foreach (string fb in new string[] { "splitsni", "split2", "splitdis", "disordersni", "disorder", "frag", "plain" })
+                {
+                    int rf = Probe(h, hi[0], fb);
+                    if (rf >= 0) { r = rf; note = " (" + fb + ")"; break; }
+                }
+            }
             if (r < 0) bad++;
-            Out((r >= 0 ? "[+] " : "[!] ") + ServiceOf(h) + " · " + h + ": " + ResultText(r));
+            Out((r >= 0 ? "[+] " : "[!] ") + ServiceOf(h) + " · " + h + ": " + ResultText(r) + note);
         }
         Out("# Sonuç");
         SaveLearned(best);

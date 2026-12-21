@@ -1,7 +1,7 @@
 ﻿# EMYDPI proxy başlatıcı: emydpi-proxy.cs dosyasını derleyip çalıştırır
 param(
     [int]$Port = 443,
-    [ValidateSet('auto', 'oob2', 'oob', 'split2', 'splitsni', 'disordersni', 'disordertls', 'disorder', 'fake', 'fake4', 'fake6', 'fake7', 'fake3', 'fake8', 'mix', 'mix4', 'mix6', 'mix7', 'tlsrec', 'recfrag', 'multi', 'frag')]
+    [ValidateSet('auto', 'splitsni', 'split2', 'oob2', 'oob', 'oobmid', 'oobdis', 'disoob', 'disoobsni', 'splitdis', 'oobtls', 'disordersni', 'disordertls', 'disorder', 'tlsrec', 'recfrag', 'multi', 'frag')]
     [string]$Mode = 'auto',
     [string]$DnsIp = '127.53.53.53'
 )

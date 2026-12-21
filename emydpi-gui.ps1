@@ -3,7 +3,7 @@
 param([switch]$NoElevate)
 
 $ErrorActionPreference = 'Stop'
-$Version = '2.1.3'
+$Version = '2.2.0'
 $Dir     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Main    = Join-Path $Dir 'emydpi.ps1'
 $LogFile = Join-Path $Dir 'emydpi.log'
@@ -541,26 +541,22 @@ function Set-Busy([bool]$busy) {
 # ---------------- yöntem listesi ----------------
 $Modes = @(
     @('auto',        'Otomatik (önerilen)', 'Hattına uyan yöntemi kendisi bulur, operatör değişince yeniden ayarlar'),
-    @('oob2',        'oob2',        'En hızlısı. Çoğu hatta ve Kaspersky ile çalışır'),
-    @('oob',         'oob',         'oob2''nin başka bir çeşidi'),
-    @('split2',      'split2',      'İlk 2 baytı ayrı TCP parçasıyla gönderir (Vodafone için)'),
-    @('splitsni',    'splitsni',    '2. bayt ve alan adının ortasından 3 TCP parçasına böler'),
-    @('disordersni', 'disordersni', 'Alan adının ortasından ters sırayla gönderir (Vodafone için)'),
-    @('disordertls', 'disordertls', 'İki TLS kaydına bölüp ters sırayla gönderir (Vodafone için)'),
-    @('disorder',    'disorder',    'Paketin başını ters sırayla gönderir'),
-    @('fake',        'fake',        'Sahte paket (TTL=5). Vodafone Net gibi hatlar için'),
-    @('fake4',       'fake4',       'Sahte paket (TTL=4)'),
-    @('fake6',       'fake6',       'Sahte paket (TTL=6)'),
-    @('fake7',       'fake7',       'Sahte paket (TTL=7)'),
-    @('fake3',       'fake3',       'Sahte paket (TTL=3, yakın DPI)'),
-    @('fake8',       'fake8',       'Sahte paket (TTL=8, uzak DPI)'),
-    @('mix',         'mix',         'fake + disorder + tlsrec bir arada (TTL=5)'),
-    @('mix4',        'mix4',        'mix (TTL=4)'),
-    @('mix6',        'mix6',        'mix (TTL=6)'),
-    @('mix7',        'mix7',        'mix (TTL=7)'),
-    @('tlsrec',      'tlsrec',      'Site adını iki parçaya böler'),
+    @('splitsni',    'splitsni',    'En uyumlusu: Cloudflare ve Google Cloud ile çalışır (3 TCP parçası)'),
+    @('split2',      'split2',      'İlk 2 baytı ayrı TCP parçasıyla gönderir (Zapret multisplit)'),
+    @('oob2',        'oob2',        'Hızlı (ByeDPI -o1). Kaspersky ile uyumlu'),
+    @('oob',         'oob',         'Alan adının başında tek parça OOB (ByeDPI -o1+s)'),
+    @('oobmid',      'oobmid',      'Alan adının ortasında tek parça OOB'),
+    @('oobdis',      'oobdis',      'Vodafone profili: OOB + 2 bayt ters sıralı parça (-o1+s -d3+s)'),
+    @('disoob',      'disoob',      'Ters sırayla OOB (ByeDPI -q1, Vodafone için)'),
+    @('disoobsni',   'disoobsni',   'Alan adında ters sırayla OOB (ByeDPI -q1+s, Vodafone için)'),
+    @('splitdis',    'splitdis',    '1 bayt bölme + alan adında ters sıralama (-s1 -d2+s)'),
+    @('oobtls',      'oobtls',      'İki TLS kaydı + OOB (--tlsrec 1+s --oob 1+s)'),
+    @('disordersni', 'disordersni', 'Alan adının başını ters sırayla gönderir'),
+    @('disordertls', 'disordertls', 'İki TLS kaydına bölüp ters sırayla gönderir'),
+    @('disorder',    'disorder',    'Paketin ilk 2 baytını ters sırayla gönderir'),
+    @('tlsrec',      'tlsrec',      'Site adını iki TLS kaydına böler'),
     @('recfrag',     'recfrag',     'Site adını çok küçük parçalara böler'),
-    @('multi',       'multi',       'Site adını çok sayıda kayda böler'),
+    @('multi',       'multi',       'Site adını çok sayıda TLS kaydına böler'),
     @('frag',        'frag',        'En yavaşı, son çare')
 )
 foreach ($m in $Modes) {
