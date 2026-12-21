@@ -26,7 +26,7 @@ using System.Threading;
 
 public static class EmyProxy
 {
-    public const string Version = "2.3.4.1";
+    public const string Version = "2.3.4.2";
 
     static readonly object LogLock = new object();
     static string LogPath, StatePath, DnsPath;
@@ -993,6 +993,11 @@ public static class EmyProxy
     // Döner: geçen süre (ms), -1: engellendi / hata, -2: sunucuya ulaşılamadı
     static int Probe(string host, string ip, string strategy)
     {
+        return ProbeWithProtocol(host, ip, strategy, ProbeProtocols);
+    }
+
+    static int ProbeWithProtocol(string host, string ip, string strategy, SslProtocols protocols)
+    {
         Stopwatch sw = Stopwatch.StartNew();
         Socket s = ConnectWithTimeout(ip, ConnectTimeoutMs);
         if (s == null) return -2;
@@ -1002,7 +1007,7 @@ public static class EmyProxy
             using (HelloStream hs = new HelloStream(s, strategy))
             using (SslStream ssl = new SslStream(hs))
             {
-                ssl.AuthenticateAsClient(host, null, ProbeProtocols, false);
+                ssl.AuthenticateAsClient(host, null, protocols, false);
                 byte[] req = Encoding.ASCII.GetBytes("HEAD / HTTP/1.1\r\nHost: " + host + "\r\nUser-Agent: EMYDPI\r\nConnection: close\r\n\r\n");
                 ssl.Write(req);
                 byte[] b = new byte[64];
@@ -1229,7 +1234,7 @@ public static class EmyProxy
             byte[] first = null; int firstLen = 0;
             int used = -1, ipIdx = updateHost ? UpdateStartIndex(host, ips) : 0, noConnect = 0;
             int attempts = 0;
-            bool triedAlternate = false;
+            int addressAttempts = 0;
             bool relooked = false, tuned = false;
             List<int> blocked = new List<int>();
             for (int k = 0; server == null; )
@@ -1249,28 +1254,30 @@ public static class EmyProxy
                     if (nextIdx < 0 || sw.ElapsedMilliseconds > 20000) break;
                     order.Add(nextIdx);
                 }
-                if (noConnect >= Math.Min(ips.Length, 3))
+                if (noConnect >= Math.Min(ips.Length, updateHost ? 5 : 3))
                 {
                     // kayıtlı IP'lere ulaşılamadı: IP değişmiş olabilir, bir kez taze DNS sorgusuyla tekrar dene
                     if (relooked) break;
                     relooked = true;
                     string[] fresh = Lookup(host, 1);
                     if (fresh == null || fresh.Length == 0 || string.Join(",", fresh) == string.Join(",", ips)) break;
-                    ips = fresh; ipIdx = 0; noConnect = 0;
+                    ips = fresh; ipIdx = 0; noConnect = 0; addressAttempts = 0;
                 }
                 if (updateHost && sw.ElapsedMilliseconds > 20000) break;
                 attempts++;
                 TryResult r = TryStrategy(ips[ipIdx % ips.Length], Strategies[order[k]], hdr, body, nameOff, nameLen, IsUpdateHost(host), out server, out first, out firstLen, host);
-                if (r == TryResult.Ok) { used = order[k]; break; }
-                if (r == TryResult.NoConnect) { ipIdx++; noConnect++; continue; } // aynı yöntemle başka IP
-                ipIdx++;
-                // TLS yanıtı kesildiyse ilk yöntemi ikinci DNS adresinde de dene.
-                // Yalnızca ClientHello gönderildi. İstemciye henüz veri aktarılmadı.
-                if (updateHost && ips.Length > 1 && !triedAlternate)
-                {
-                    triedAlternate = true;
-                    continue;
+                if (r == TryResult.Ok) {
+                    used = order[k];
+                    if (updateHost) LogOnce("winner" + host, 10, "[i] " + host + " · adres " + (ipIdx % ips.Length + 1) + "/" + ips.Length + " · deneme " + attempts);
+                    break;
                 }
+                ipIdx++;
+                addressAttempts++;
+                if (r == TryResult.NoConnect) noConnect++;
+                else noConnect = 0;
+                // Güncellemede ilk yöntemi en fazla beş farklı adreste doğrula.
+                if (updateHost && k == 0 && addressAttempts < Math.Min(5, ips.Length)) continue;
+                if (r == TryResult.NoConnect) continue;
                 blocked.Add(order[k]);
                 k++;
             }
@@ -1286,7 +1293,7 @@ public static class EmyProxy
                             Cache.Remove(host);
                     }
                 }
-                if (blocked.Count == 0 && !triedAlternate) LogOnce("down" + host, 30, "[!] " + svc + ": " + host + " sunucusuna ulaşılamıyor. İnternet kesik olabilir.");
+                if (blocked.Count == 0) LogOnce("down" + host, 30, "[!] " + svc + ": " + host + " sunucusuna ulaşılamıyor. İnternet kesik olabilir.");
                 else LogOnce("blk" + host, 30, "[!] " + svc + ": " + host + " istemci bağlantısı kurulamadı (" + attempts + " deneme).");
                 client.Close();
                 return;
@@ -1411,9 +1418,22 @@ public static class EmyProxy
     }
 
     // Dönüş: 0 sorun yok, 5 internet yok, 6 engel aşılamadı / eksik
-    public static int CheckLocalUpdate()
+    public static string[] CompareUpdateTls()
     {
-        return Probe("updates.discord.com", "127.0.0.1", "plain");
+        const string host = "updates.discord.com";
+        string[] ips = Resolve(host);
+        List<string> rows = new List<string>();
+        if (ips == null || ips.Length == 0) return new string[] { "DNS yanıtı alınamadı." };
+        foreach (SslProtocols protocol in new SslProtocols[] { SslProtocols.Tls12, (SslProtocols)12288 })
+        {
+            if ((ProbeProtocols & protocol) == 0) continue;
+            string label = protocol == SslProtocols.Tls12 ? "TLS 1.2" : "TLS 1.3";
+            int direct = ProbeWithProtocol(host, ips[0], Strategies[Learned], protocol);
+            int local = ProbeWithProtocol(host, "127.0.0.1", "plain", protocol);
+            rows.Add(label + " HEAD · doğrudan test (" + Strategies[Learned] + ", adres 1): " + ResultText(direct)
+                + " · yerel proxy: " + ResultText(local));
+        }
+        return rows.ToArray();
     }
 
     public static int Diagnose(string logPath, string services)

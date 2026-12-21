@@ -1,4 +1,4 @@
-﻿# EMYDPI v2.3.4.1 - Discord ve Roblox için yerel DPI/DNS atlatma
+﻿# EMYDPI v2.3.4.2 - Discord ve Roblox için yerel DPI/DNS atlatma
 # https://github.com/yigitislamoglu/EMYDPI  (MIT)
 # 1) hosts     : seçilen servislerin alan adları -> 127.0.0.1
 # 2) DNS kuralı: sadece bu servislerin DNS sorguları EMYDPI'ye gelir, cevap şifreli DNS'ten (önce Cloudflare) verilir
@@ -440,10 +440,8 @@ function Test-DiscordManifest {
         Bad 'Discord güncelleme adresi EMYDPI''ye yönlenmiyor. Durum ekranında Discord seçimini kontrol edip Onar seçeneğini kullan.'
         return $false
     }
-    $localMs = [EmyProxy]::CheckLocalUpdate()
-    if ($localMs -ge 0) { Ok "Yerel proxy üzerinden updates.discord.com HEAD başarılı · $localMs ms" }
-    elseif ($localMs -eq -2) { Bad 'Yerel proxy TCP bağlantısı kurulamadı.' }
-    else { Bad 'Yerel proxy üzerinden updates.discord.com HEAD başarısız (TLS veya HTTP).' }
+    foreach ($line in [EmyProxy]::CompareUpdateTls()) { Info $line }
+    Info 'Güncelleme listesi isteği · Windows HTTP · TLS 1.2'
     $app = if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Discord\phoenix\logs\discord-desktop.log')) { 'phoenix' } else { 'app' }
     $arch = if ([Environment]::Is64BitOperatingSystem) { 'x64' } else { 'x86' }
     $request = [Net.HttpWebRequest]::Create("https://updates.discord.com/distributions/$app/manifests/latest?install_id=0&channel=stable&platform=win&arch=$arch")
@@ -530,7 +528,7 @@ switch ($Action) {
         try { Set-DnsRules $svc; Clear-DnsClientCache -ErrorAction SilentlyContinue; $dnsOk = Test-DnsRules $svc } catch { }
         if ($dnsOk) { Ok 'Discord ve Roblox adresleri artık şifreli DNS (Cloudflare) ile bulunuyor.' }
         else { Remove-DnsRules; Info 'DNS kuralı bu bilgisayarda kullanılamadı, hosts kayıtlarıyla devam ediliyor.' }
-        Info 'Vodafone testi · Mevcut sistem DNS ayarı korundu.'
+        Info 'Vodafone ve Linyit testi · Mevcut sistem DNS ayarı korundu.'
         ipconfig /flushdns | Out-Null
 
         if (-not $hostsOk) {

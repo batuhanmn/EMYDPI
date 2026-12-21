@@ -15,29 +15,38 @@ using System.Text;
 using System.Threading;
 
 public static class LiveTlsFlight {
-    public static void CheckRetry(Type proxy, X509Certificate2 cert) {
+    public static void CheckRetry(Type proxy, X509Certificate2 cert, int failures) {
         const string host = "updates.discord.com";
         const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
         var cache = (System.Collections.IDictionary)proxy.GetField("Cache", flags).GetValue(null);
         Type entryType = proxy.GetNestedType("CacheEntry", BindingFlags.NonPublic);
         object entry = Activator.CreateInstance(entryType);
-        entryType.GetField("Ips").SetValue(entry, new string[] {"127.0.0.2", "127.0.0.1"});
+        string[] ips = new string[failures + 1];
+        for (int i = 0; i < failures; ++i) ips[i] = "127.0.0." + (i + 2);
+        ips[failures] = "127.0.0.1";
+        entryType.GetField("Ips").SetValue(entry, ips);
+        ((System.Collections.IDictionary)proxy.GetField("UpdateAddress", flags).GetValue(null)).Clear();
+        ((System.Collections.IDictionary)proxy.GetField("HostLearned", flags).GetValue(null)).Clear();
         entryType.GetField("Expires").SetValue(entry, DateTime.Now.AddMinutes(1));
         cache[host] = entry;
         var backend = new TcpListener(IPAddress.Loopback, 0);
         var front = new TcpListener(IPAddress.Loopback, 0);
         backend.Start();
         int port = ((IPEndPoint)backend.LocalEndpoint).Port;
-        var broken = new TcpListener(IPAddress.Parse("127.0.0.2"), port);
+        var broken = new TcpListener[failures];
+        for (int i = 0; i < failures; ++i) broken[i] = new TcpListener(IPAddress.Parse("127.0.0." + (i+2)), port);
+        string[] strategies = (string[])proxy.GetField("Strategies", flags).GetValue(null);
+        int preferred = Array.IndexOf(strategies, "tlsrec");
+        proxy.GetField("Learned", flags).SetValue(null, preferred);
         try {
-            broken.Start();
+            foreach (var listener in broken) listener.Start();
             front.Start();
             proxy.GetField("TargetPort").SetValue(null, port);
             var worker = System.Threading.Tasks.Task.Run(delegate {
                 proxy.GetMethod("Handle", flags).Invoke(null, new object[] {front.AcceptTcpClient()});
             });
             var upstream = System.Threading.Tasks.Task.Run(delegate {
-                using (var first = broken.AcceptTcpClient()) {
+                foreach (var listener in broken) using (var first = listener.AcceptTcpClient()) {
                     first.ReceiveTimeout = 4000;
                     if (first.GetStream().ReadByte() != 22) throw new IOException("Missing hello");
                     first.Client.LingerState = new LingerOption(true, 0);
@@ -60,10 +69,12 @@ public static class LiveTlsFlight {
             if (!upstream.Wait(6000) || !worker.Wait(6000)) throw new TimeoutException();
             var addresses = (System.Collections.IDictionary)proxy.GetField("UpdateAddress", flags).GetValue(null);
             if ((string)addresses[host] != "127.0.0.1") throw new Exception("Address not learned");
-            Console.WriteLine("PASS updater reset on first address, TLS and data on second");
+            var learned = (System.Collections.IDictionary)proxy.GetField("HostLearned", flags).GetValue(null);
+            if ((int)learned[host] != preferred) throw new Exception("Changed working method before last address");
+            Console.WriteLine("PASS original method and payload after resets: " + failures);
         } finally {
             front.Stop();
-            broken.Stop();
+            foreach (var listener in broken) listener.Stop();
             backend.Stop();
             cache.Remove(host);
         }
@@ -149,7 +160,7 @@ try {
         $cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new($pfx, 'local-test', [Security.Cryptography.X509Certificates.X509KeyStorageFlags]::UserKeySet)
     } finally { $temporary.Dispose() }
     try {
-        [LiveTlsFlight]::CheckRetry([EmyProxy], $cert)
+        foreach ($count in 1,4) { [LiveTlsFlight]::CheckRetry([EmyProxy], $cert, $count) }
         foreach ($protocol in [Security.Authentication.SslProtocols]::Tls12, [Security.Authentication.SslProtocols]::Tls13) {
             foreach ($strategy in 'plain', 'tlsrec', 'tlsrecmid', 'split2') {
                 [LiveTlsFlight]::Check([EmyProxy], $cert, $protocol, $strategy)

@@ -1,9 +1,9 @@
-﻿EMYDPI 2.3.4.1 - Vodafone Windows denemesi
+﻿EMYDPI 2.3.4.2 - Vodafone ve Linyit Windows denemesi
 
-Önce eski EMYDPI klasörünü sakla. Eski sürüm sistem DNS'ini Cloudflare'e geçirdiyse eski uygulamada Ayarlar üzerinden Otomatik DNS'e dön. Özel DNS ayarını kendin yaptıysan değiştirme. Eski EMYDPI'yi durdur ve kapat. Vodafone Wi-Fi üzerinden normal sitelerin açıldığını kontrol et.
+Önce eski EMYDPI klasörünü sakla. Eski sürüm sistem DNS'ini Cloudflare'e geçirdiyse eski uygulamada Ayarlar üzerinden Otomatik DNS'e dön. Özel DNS ayarını kendin yaptıysan değiştirme. Eski EMYDPI'yi durdur ve kapat. Sorun yaşadığın hat üzerinden normal sitelerin açıldığını kontrol et.
 
 ZIP'i ayrı bir klasöre çıkar. EMYDPI.bat ile aç. Kur veya Onar, Discord ve Otomatik seç. Bu işlem ortak Windows görevini ve hizmet yönlendirmelerini günceller. Bu test kurulumu ağ bağdaştırıcısının DNS sunucularını değiştirmez.
 
-Discord'u tamamen kapatıp yeniden aç. Takılırsa bir dakika içinde Bağlantı testi > Testi başlat > Raporu kopyala, ardından Discord tanısı > Özeti kopyala. Raporu ve özeti inceleyip paylaş. Ham günlük, modem etiketi veya hesap bilgisi gönderme.
+Discord'u tamamen kapatıp yeniden aç. Takılırsa bir dakika içinde Bağlantı testi > Testi başlat > Raporu kopyala, ardından Discord tanısı > Özeti kopyala. Özellikle TLS 1.2 HEAD, varsa TLS 1.3 HEAD ve güncelleme listesi sonucunu ilet. Raporu ve özeti inceleyip paylaş. Ham günlük, modem etiketi veya hesap bilgisi gönderme.
 
 Geri dönmek için deneme sürümünü Kaldır ile kaldır. Eski klasörden Kur ile tekrar kurabilirsin. Eski sürüm kurulumda sistem DNS'ini değiştirebilir.
