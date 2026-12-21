@@ -3,7 +3,7 @@
 param([switch]$NoElevate)
 
 $ErrorActionPreference = 'Stop'
-$Version = '2.1.2'
+$Version = '2.1.3'
 $Dir     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Main    = Join-Path $Dir 'emydpi.ps1'
 $LogFile = Join-Path $Dir 'emydpi.log'

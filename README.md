@@ -21,7 +21,7 @@
 
 <p align="center">
   <a href="https://github.com/yigitislamoglu/EMYDPI/releases/latest/download/EMYDPI.zip">
-    <img src="https://img.shields.io/badge/%E2%AC%87%20%C4%B0ND%C4%B0R-EMYDPI.zip%20(v2.1.2)-5865F2?style=for-the-badge" alt="İndir" height="44">
+    <img src="https://img.shields.io/badge/%E2%AC%87%20%C4%B0ND%C4%B0R-EMYDPI.zip%20(v2.1.3)-5865F2?style=for-the-badge" alt="İndir" height="44">
   </a>
 </p>
 
@@ -236,14 +236,14 @@ Get-FileHash .\EMYDPI.zip -Algorithm SHA256
 ```
 
 <!-- SHA256_TABLE_START -->
-| Dosya (v2.1.2) | SHA256 | VirusTotal |
+| Dosya (v2.1.3) | SHA256 | VirusTotal |
 |---|---|---|
-| `EMYDPI.bat` | `1115939605376b56ba7e35b69729c5b42b8dc24530566e55b62ec5d6611262f6` | [Doğrula](https://www.virustotal.com/gui/file/1115939605376b56ba7e35b69729c5b42b8dc24530566e55b62ec5d6611262f6) |
-| `emydpi.ps1` | `488e210afc103b4c406a33fcba8a68c597a4b16e843ac81845aa76a981a0fb3d` | [Doğrula](https://www.virustotal.com/gui/file/488e210afc103b4c406a33fcba8a68c597a4b16e843ac81845aa76a981a0fb3d) |
-| `emydpi-gui.ps1` | `6639d53fd46400ee5eb1ee8a2a9ddd8d0691e1f452f941a0673497fcdc9b5c9b` | [Doğrula](https://www.virustotal.com/gui/file/6639d53fd46400ee5eb1ee8a2a9ddd8d0691e1f452f941a0673497fcdc9b5c9b) |
+| `EMYDPI.bat` | `0cb1b9097c02a221907ccf43473d4471c36028c4f91ead8c51ee95ffbe0ece01` | [Doğrula](https://www.virustotal.com/gui/file/0cb1b9097c02a221907ccf43473d4471c36028c4f91ead8c51ee95ffbe0ece01) |
+| `emydpi.ps1` | `4e9b503a317ee56d03f6b4f41802ccf7cf03742da115f29f1842046cc5c00955` | [Doğrula](https://www.virustotal.com/gui/file/4e9b503a317ee56d03f6b4f41802ccf7cf03742da115f29f1842046cc5c00955) |
+| `emydpi-gui.ps1` | `ed8ef46d24896e7b6579805880d73e8a4d6b28669b901bb3d6722442c9053ec6` | [Doğrula](https://www.virustotal.com/gui/file/ed8ef46d24896e7b6579805880d73e8a4d6b28669b901bb3d6722442c9053ec6) |
 | `emydpi-proxy.ps1` | `2b1f9ebbbad31c027ce4eaa25371237799ed55352300b9051deea1b679c5613b` | [Doğrula](https://www.virustotal.com/gui/file/2b1f9ebbbad31c027ce4eaa25371237799ed55352300b9051deea1b679c5613b) |
-| `emydpi-proxy.cs` | `9082f8fdfcb6abb6c5cc6e7fbad675680bc85ae8a730662e00d1de5025e289ce` | [Doğrula](https://www.virustotal.com/gui/file/9082f8fdfcb6abb6c5cc6e7fbad675680bc85ae8a730662e00d1de5025e289ce) |
-| `linux/emydpi.py` | `a4a0bb8bef752c320acf14c926eb6cf04f3f7d57510902f4aeebf33e61d2a7cd` | [Doğrula](https://www.virustotal.com/gui/file/a4a0bb8bef752c320acf14c926eb6cf04f3f7d57510902f4aeebf33e61d2a7cd) |
+| `emydpi-proxy.cs` | `903d38b90fdaa8b4bcd6588ce02980261b97ec74978375e4afab7b6e7211936c` | [Doğrula](https://www.virustotal.com/gui/file/903d38b90fdaa8b4bcd6588ce02980261b97ec74978375e4afab7b6e7211936c) |
+| `linux/emydpi.py` | `3dc54343e814b4185aec2010789b12acc482081a82930bea2ef15293c20c8dd3` | [Doğrula](https://www.virustotal.com/gui/file/3dc54343e814b4185aec2010789b12acc482081a82930bea2ef15293c20c8dd3) |
 | `linux/emydpi.sh` | `da10283469c433c7cbb77cb156c7878ae34539651a95ce031cb0b5f334baac13` | [Doğrula](https://www.virustotal.com/gui/file/da10283469c433c7cbb77cb156c7878ae34539651a95ce031cb0b5f334baac13) |
 <!-- SHA256_TABLE_END -->
 

@@ -1,5 +1,11 @@
 # Değişiklik Günlüğü
 
+## [2.1.3] - 2026-12-21
+
+### Düzeltilenler
+- **TLS 1.3 ile yöntem testi (`Probe`):** `Bağlantı testi` ve açılış kontrolü (`Tune`) artık TLS 1.2'ye zorlamak yerine **TLS 1.3** (`Tls13 | Tls12`) kullanıyor. Vodafone Net gibi TLS 1.2 açık sunucu sertifikasını okuyan DPI'larda testin tüm yöntemlere yanlışlıkla "geçemedi" demesi giderildi.
+- **Alan adı bazlı başarısız yöntem atlama (`HostDead`):** Örneğin `updates.discord.com` `oob` ile bağlantı sonrası kesilirse bir sonraki denemede aynı yöntemde dönmek yerine otomatik olarak `split2`, `splitsni`, `disordersni` gibi sıradaki yönteme geçer.
+
 ## [2.1.2] - 2026-12-21
 
 ### Düzeltilenler
@@ -131,6 +137,7 @@
 - Tek menülü `.bat`: kur, kaldır, başlat, durdur, log.
 - Antivirüs `hosts` dosyasını koruyorsa anlaşılır hata mesajı verir; `hosts` zaten doğruysa dosyaya dokunmaz.
 
+[2.1.3]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.1.3
 [2.1.2]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.1.2
 [2.1.1]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.1.1
 [2.1.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.1.0

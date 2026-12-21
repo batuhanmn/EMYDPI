@@ -26,7 +26,7 @@ using System.Threading;
 
 public static class EmyProxy
 {
-    public const string Version = "2.1.2";
+    public const string Version = "2.1.3";
 
     static readonly object LogLock = new object();
     static string LogPath, StatePath, DnsPath;
@@ -59,6 +59,7 @@ public static class EmyProxy
 
     static volatile int Learned = 0;
     static readonly Dictionary<string, int> HostLearned = new Dictionary<string, int>();
+    static readonly Dictionary<string, HashSet<int>> HostDead = new Dictionary<string, HashSet<int>>();
     static readonly int[] FailStreak = new int[Strategies.Length];
 
     // Sadece bu servislerin alan adlarına aracılık edilir (proxy başka bir amaçla kullanılamaz)
@@ -162,6 +163,7 @@ public static class EmyProxy
             lock (HostLearned)
             {
                 HostLearned.Clear();
+                HostDead.Clear();
                 for (int i = 0; i < FailStreak.Length; i++) FailStreak[i] = 0;
             }
             GoodResolver = 0;
@@ -919,7 +921,12 @@ public static class EmyProxy
             using (HelloStream hs = new HelloStream(s, strategy))
             using (SslStream ssl = new SslStream(hs))
             {
-                ssl.AuthenticateAsClient(host, null, SslProtocols.Tls12, false);
+                // Windows 11/10 (1903+) üzerinde TLS 1.3 dener; desteklemeyen sistemde TLS 1.2'ye düşer.
+                // TLS 1.3'te sunucu sertifikası şifreli olduğu için DPI sertifikayı okuyamaz.
+                const SslProtocols Tls13 = (SslProtocols)12288;
+                try { ssl.AuthenticateAsClient(host, null, Tls13 | SslProtocols.Tls12, false); }
+                catch (ArgumentException) { ssl.AuthenticateAsClient(host, null, SslProtocols.Tls12, false); }
+                catch (NotSupportedException) { ssl.AuthenticateAsClient(host, null, SslProtocols.Tls12, false); }
                 byte[] req = Encoding.ASCII.GetBytes("HEAD / HTTP/1.1\r\nHost: " + host + "\r\nUser-Agent: EMYDPI\r\nConnection: close\r\n\r\n");
                 ssl.Write(req);
                 byte[] b = new byte[64];
@@ -1037,10 +1044,22 @@ public static class EmyProxy
         if ((DateTime.Now - stateChecked).TotalSeconds > 10) LoadLearned();   // bağlantı testi yeni yöntem yazmış olabilir
         lock (HostLearned)
         {
+            HashSet<int> dead;
+            HostDead.TryGetValue(host, out dead);
             int h;
-            if (HostLearned.TryGetValue(host, out h)) order.Add(h);
+            if (HostLearned.TryGetValue(host, out h) && (dead == null || !dead.Contains(h))) order.Add(h);
+            if (dead == null || !dead.Contains(Learned)) { if (!order.Contains(Learned)) order.Add(Learned); }
+            if (order.Count == 0)
+            {
+                if (dead != null)
+                {
+                    for (int idx = 0; idx < Strategies.Length; idx++)
+                        if (!dead.Contains(idx)) { order.Add(idx); break; }
+                    if (order.Count == 0) { dead.Clear(); order.Add(Learned); }
+                }
+                else order.Add(Learned);
+            }
         }
-        if (!order.Contains(Learned)) order.Add(Learned);
         return order;
     }
 
@@ -1152,6 +1171,9 @@ public static class EmyProxy
                 lock (HostLearned)
                 {
                     if (HostLearned.ContainsKey(host) && HostLearned[host] == used) HostLearned.Remove(host);
+                    HashSet<int> dead;
+                    if (!HostDead.TryGetValue(host, out dead)) { dead = new HashSet<int>(); HostDead[host] = dead; }
+                    dead.Add(used);
                     FailStreak[used]++;
                 }
                 LogOnce("rst" + host + used, 30, "[!] " + svc + ": " + host + " bağlantı sonrası kesildi (" + Strategies[used] + "), sıradaki yöntem denenecek.");
