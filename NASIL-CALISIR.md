@@ -93,8 +93,8 @@ algılanır ve öğrenilenler yenilenir.
 
 **Cloudflare öncelikli şifreli DNS (NRPT + DoH):** Kurulum, Windows'un NRPT özelliğiyle yalnızca Discord ve Roblox
 DNS sorgularını EMYDPI'nin yerel DNS sunucusuna (`127.53.53.53`) yönlendirir; sistemin genel DNS ayarına ve diğer
-sitelere dokunmaz. Gerçek IP'ler **9 şifreli DNS (DoH)** sunucusundan çözülür: Cloudflare (`1.1.1.1`, `1.0.0.1`,
-`162.159.36.1`, `162.159.46.1`), Google (`8.8.8.8`, `8.8.4.4`), AdGuard (`94.140.14.140`) ve Quad9 (`9.9.9.10:9953`,
+sitelere dokunmaz. Gerçek IP'ler **7 DoH ve 2 UDP** sunucusundan çözülür: Cloudflare (`1.1.1.1`, `1.0.0.1`,
+`162.159.36.1`, `162.159.46.1`), Google (`8.8.8.8`, `8.8.4.4`), AdGuard (`94.140.14.140`) ve Quad9 (şifresiz UDP, `9.9.9.10:9953`,
 `149.112.112.10:9953`). Vodafone gibi hatlarda `1.1.1.1` veya AdGuard engellense bile otomatik yedeğe geçer. Bulunan
 IP'ler `emydpi-dns.txt` dosyasına önbelleklenir.
 
@@ -229,7 +229,7 @@ düzeyindedir. VPN'den farklı olarak trafik başka bir ülkedeki sunucuya gitme
 **Yapar:**
 
 - `hosts` dosyasına sadece listedeki alan adları için `127.0.0.1` satırları ve Windows DNS istemcisine sadece bu servisler için NRPT kuralı (`127.53.53.53`) ekler.
-- Gerçek IP adreslerini öğrenmek için Cloudflare, Google, AdGuard ve Quad9 şifreli DNS sunucularına sorgu gönderir.
+- Gerçek IP adreslerini öğrenmek için Cloudflare, Google, AdGuard üzerinden DoH veya Quad9 üzerinden UDP sunucularına sorgu gönderir.
   Sorguda sadece alan adı bulunur (ör. `discord.com`).
 - Arayüz açıldığında yeni sürüm olup olmadığını göstermek için GitHub Releases API'sinden yalnızca son sürüm numarasını okur (kişisel veri veya cihaz bilgisi göndermez).
 - Kendi klasörüne `emydpi.log` (en fazla 512 KB), `emydpi-strategy.txt`, `emydpi-dns.txt` ve bağlantı testi çalıştırılırsa `emydpi-rapor.txt` yazar.
@@ -240,7 +240,7 @@ düzeyindedir. VPN'den farklı olarak trafik başka bir ülkedeki sunucuya gitme
 - ❌ İnternetten dosya indirmez, otomatik güncelleme kurmaz, başka program çalıştırmaz.
 - ❌ Şifreli trafiği çözmez, okumaz, kaydetmez, değiştirmez.
 - ❌ Sürücü kurmaz, Discord/Roblox dosyalarına dokunmaz, DLL enjekte etmez.
-- ❌ Sistemin genel DNS ayarlarını, ağ bağdaştırıcısını veya güvenlik duvarını değiştirmez.
+- ❌ Kurulum genel DNS ayarını korur. Cloudflare sistem DNS seçeneğini Ayarlar’dan ayrıca açabilirsin.
 - ❌ Hiçbir sunucuya veri, istatistik veya telemetri göndermez.
 - ❌ Yönetici yetkisiyle sürekli çalışmaz (sadece kurulum/kaldırma anında).
 

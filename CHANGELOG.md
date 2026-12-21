@@ -1,5 +1,16 @@
 # Değişiklik Günlüğü
 
+## [2.4.0] - 2026-12-21
+
+- Windows kurulumunda ağ bağdaştırıcısının DNS ayarı korunur. Cloudflare seçeneği Ayarlar bölümünde kalır.
+- Ağ değiştiğinde Windows üzerinde EMYDPI kendi DNS önbelleğini temizler.
+- Discord güncellemelerinde hızlı bağlantı sıfırlamaları ve uzun zaman aşımları ayrı ele alınır. Parçalı TLS başlangıç mesajları işlenir.
+- Windows tanısı, yerel proxy ile doğrudan HTTPS sonuçlarını karşılaştırır. Güncelleme listesi isteği sistemin TLS ayarını kullanır.
+- Linux motorunda ilk TLS hata yanıtının başarılı sayılması düzeltildi.
+- macOS paketleri ayrı beta kanalında kalır.
+
+Vodafone ve Linyit hatlarında masaüstü istemcisinin açılışı henüz doğrulanmadı.
+
 ## [macOS 2.4.0-beta.1] - 2026-12-21
 
 - Apple Silicon ve Intel için ayrı DMG paketleri, SwiftUI arayüzü ve menü çubuğu eklendi.

@@ -1,8 +1,8 @@
-﻿# EMYDPI v2.3.4.3 - Discord ve Roblox için yerel DPI/DNS atlatma
+﻿# EMYDPI v2.4.0 - Discord ve Roblox için yerel DPI/DNS atlatma
 # https://github.com/yigitislamoglu/EMYDPI  (MIT)
 # 1) hosts     : seçilen servislerin alan adları -> 127.0.0.1
 # 2) DNS kuralı: sadece bu servislerin DNS sorguları EMYDPI'ye gelir, cevap şifreli DNS'ten (önce Cloudflare) verilir
-# 3) sistem DNS: aktif ağ bağdaştırıcısını Cloudflare (1.1.1.1 / 1.0.0.1 + şifreli DoH) yapar; çalışmazsa geri alır
+# 3) sistem DNS: yalnızca kullanıcı Ayarlar bölümünden seçerse Cloudflare kullanır
 # 4) proxy     : 127.0.0.1:443'te dinler, ClientHello'yu operatörün okuyamayacağı şekilde gönderir
 
 param(
@@ -17,7 +17,7 @@ param(
     [switch]$NoPrompt,
     # Çakışan programları sormadan durdur (arayüz onay aldıktan sonra kullanır)
     [switch]$StopConflicts,
-    # Sistem DNS'ini Cloudflare 1.1.1.1'e geçirme
+    # Önceki sürümlerle komut satırı uyumluluğu. Kurulum zaten sistem DNS ayarını korur.
     [switch]$SkipSystemDns
 )
 
@@ -523,12 +523,12 @@ switch ($Action) {
         if ($Mode -ne 'auto') { Info "Yöntem elle seçildi: $Mode. Sorun yaşarsan Otomatik'e dön." }
         if (-not (Start-Proxy)) { if (-not $hostsOk) { Show-HostsBlocked }; exit 7 }
 
-        Step 'Cloudflare DNS'
+        Step 'Servis DNS kuralları'
         $dnsOk = $false
         try { Set-DnsRules $svc; Clear-DnsClientCache -ErrorAction SilentlyContinue; $dnsOk = Test-DnsRules $svc } catch { }
-        if ($dnsOk) { Ok 'Discord ve Roblox adresleri artık şifreli DNS (Cloudflare) ile bulunuyor.' }
+        if ($dnsOk) { Ok 'Seçilen servislerin DNS sorguları EMYDPI üzerinden çözülecek.' }
         else { Remove-DnsRules; Info 'DNS kuralı bu bilgisayarda kullanılamadı, hosts kayıtlarıyla devam ediliyor.' }
-        Info 'Vodafone ve Linyit testi · Mevcut sistem DNS ayarı korundu.'
+        Info 'Mevcut sistem DNS ayarı korundu. Cloudflare seçeneği Ayarlar bölümünde.'
         ipconfig /flushdns | Out-Null
 
         if (-not $hostsOk) {

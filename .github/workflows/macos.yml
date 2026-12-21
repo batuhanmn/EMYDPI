@@ -2,7 +2,7 @@ name: macOS
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/macos]
+    branches: [main]
     paths: ['macos/**', 'linux/emydpi.py', '.github/workflows/macos.yml']
   pull_request:
     paths: ['macos/**', 'linux/emydpi.py', '.github/workflows/macos.yml']

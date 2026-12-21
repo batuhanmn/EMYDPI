@@ -18,7 +18,7 @@ Kurulum şunları yapar:
 ## Komutlar
 
 ```bash
-./emydpi.sh test        # 9 şifreli DNS + 9 DPI yöntemini hattında dener
+./emydpi.sh test        # 9 DNS sunucusunu ve 19 DPI yöntemini hattında dener
 ./emydpi.sh status      # Durum ve öğrenilen yöntemi gösterir
 sudo ./emydpi.sh stop   # Durdurur
 sudo ./emydpi.sh start  # Başlatır

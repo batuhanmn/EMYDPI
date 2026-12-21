@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# EMYDPI v2.1.0 (Linux / Fedora) - Discord ve Roblox için yerel DPI/DNS atlatma
+# EMYDPI (Linux / Fedora) - Discord ve Roblox için yerel DPI/DNS atlatma
 # https://github.com/yigitislamoglu/EMYDPI  (MIT)
 # Harici bağımlılık yok: yalnızca Python 3 standart kütüphanesi.
 
@@ -21,7 +21,7 @@ import threading
 import time
 import urllib.request
 
-VERSION = "2.3.4"
+VERSION = "2.4.0"
 STATE_VERSION = "v9:"
 
 BEGIN_MARK = "# >>> EMYDPI BASLANGIC (otomatik - elle duzenlemeyin)"

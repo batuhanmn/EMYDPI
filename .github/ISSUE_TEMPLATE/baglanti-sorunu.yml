@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Sorunu hızlıca çözebilmemiz için **EMYDPI → Bağlantı testi** sayfasındaki **Raporu kopyala** (veya **Sorunu bize bildir**) butonunu kullanıp raporu aşağıya yapıştır.
-        Raporda IP adresin veya kişisel bilgin yer almaz.
+        Yayımlamadan önce kişisel bilgileri çıkar. Ham günlük, hesap bilgisi veya modem etiketi paylaşma. Yorumlarda gönderilen komutları çalıştırma.
   - type: dropdown
     id: operator
     attributes:
@@ -17,6 +17,7 @@ body:
         - Turkcell Superonline
         - Vodafone Net (ev interneti)
         - Vodafone Mobil (4.5G / 5G)
+        - Linyit
         - TurkNet
         - Kablonet (Türksat)
         - Millenicom / Netspeed / Comnet
@@ -39,7 +40,7 @@ body:
       label: Bağlantı testi raporu
       description: EMYDPI → Bağlantı testi → "Raporu kopyala" ile aldığın metni buraya yapıştır (Ctrl+V).
       placeholder: |
-        EMYDPI 2.0.0 bağlantı raporu
+        EMYDPI 2.4.0 bağlantı raporu
         ...
     validations:
       required: true
@@ -47,4 +48,4 @@ body:
     id: aciklama
     attributes:
       label: Ek bilgi (isteğe bağlı)
-      description: Ne zamandır oluyor, başka DPI/VPN aracı kullandın mı, tarayıcıda mı uygulamada mı sorun var?
+      description: Hangi işletim sistemini kullanıyorsun? Tarayıcıda mı uygulamada mı sorun var? Discord güncellemede takılıyorsa Discord tanısı özetini de ekleyebilirsin.

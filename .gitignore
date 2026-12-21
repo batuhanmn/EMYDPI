@@ -1,6 +1,10 @@
 emydpi.log
 *.bak
 *.zip
+dist/
+__pycache__/
+*.pyc
+*.spec
 emydpi-strategy.txt
 emydpi-dns.txt
 emydpi-rapor.txt

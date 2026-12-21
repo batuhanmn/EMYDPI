@@ -3,7 +3,7 @@
 param([switch]$NoElevate)
 
 $ErrorActionPreference = 'Stop'
-$Version = '2.3.4.3'
+$Version = '2.4.0'
 $Dir     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Main    = Join-Path $Dir 'emydpi.ps1'
 $LogFile = Join-Path $Dir 'emydpi.log'
@@ -636,8 +636,8 @@ function Show-Status($s) {
     }
     $m = [string]$s.mode
     $ui.ModeVal.Text = $(if (-not $m) { '-' } elseif ($m -eq 'auto') { 'Otomatik' + $(if ($s.learned) { " ($($s.learned))" }) } else { "$m (elle seçildi)" })
-    $ui.DnsVal.Text  = $(if ($s.sysdns) { 'Cloudflare 1.1.1.1 (sistem + şifreli)' } elseif ($s.dns) { 'Cloudflare, şifreli' } elseif ($s.hosts) { 'Şifreli (proxy içinde)' } else { '-' })
-    $ui.CfDnsSub.Text = $(if ($s.sysdns) { 'Açık: 1.1.1.1 / 1.0.0.1 (+ Windows 11 şifreli DoH)' } else { 'Kapalı: otomatik (DHCP) DNS kullanılıyor' })
+    $ui.DnsVal.Text  = $(if ($s.sysdns) { 'Cloudflare 1.1.1.1 (sistem)' } elseif ($s.dns) { 'Yerel DNS kuralı' } elseif ($s.hosts) { 'Proxy içinde' } else { '-' })
+    $ui.CfDnsSub.Text = $(if ($s.sysdns) { 'Açık: Cloudflare DNS (1.1.1.1)' } else { 'Kapalı: mevcut ağ ayarları kullanılıyor' })
     $ui.CfDnsBtn.Content = $(if ($s.sysdns) { "Otomatik DNS'e dön" } else { "Cloudflare'e geçir" })
     $ui.TaskVal.Text = $(if ($s.task) { 'Kendiliğinden başlar' } else { '-' })
 

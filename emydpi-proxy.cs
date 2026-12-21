@@ -26,7 +26,7 @@ using System.Threading;
 
 public static class EmyProxy
 {
-    public const string Version = "2.3.4.3";
+    public const string Version = "2.4.0";
 
     static readonly object LogLock = new object();
     static string LogPath, StatePath, DnsPath;
@@ -125,7 +125,7 @@ public static class EmyProxy
         ServicePointManager.DefaultConnectionLimit = 32;
         ThreadPool.SetMinThreads(32, 32);
         LoadLearned();
-        // Bu testte önceki ağdan kalmış disk kayıtlarını kullanma.
+        // Önceki ağdan kalmış disk kayıtlarını kullanma.
     }
 
     // ================= çalıştırma =================

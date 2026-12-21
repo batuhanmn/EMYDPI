@@ -29,11 +29,11 @@
   <text x="80" y="170" font-family="'Segoe UI', 'Inter', Arial, sans-serif" font-size="96" font-weight="800" fill="#ffffff" letter-spacing="2">EMYDPI</text>
   <rect x="84" y="192" width="180" height="6" rx="3" fill="url(#accent)"/>
   <text x="80" y="250" font-family="'Segoe UI', 'Inter', Arial, sans-serif" font-size="32" font-weight="600" fill="#e6e8ff">Türkiye'de Discord ve Roblox'a tek tıkla erişim</text>
-  <text x="80" y="292" font-family="'Segoe UI', 'Inter', Arial, sans-serif" font-size="22" fill="#9aa0c8">Sadece seçtiğin servisler · Diğer sitelere ve DNS ayarlarına dokunmaz</text>
+  <text x="80" y="292" font-family="'Segoe UI', 'Inter', Arial, sans-serif" font-size="22" fill="#9aa0c8">Discord ve Roblox · Windows, Linux ve macOS (beta)</text>
 
   <g font-family="'Segoe UI', 'Inter', Arial, sans-serif" font-size="18" font-weight="600">
     <rect x="80" y="320" width="170" height="40" rx="20" fill="#ffffff" fill-opacity="0.08" stroke="#5865f2" stroke-opacity="0.6"/>
-    <text x="165" y="346" text-anchor="middle" fill="#e6e8ff">Harici exe yok</text>
+    <text x="165" y="346" text-anchor="middle" fill="#e6e8ff">Yerel proxy</text>
     <rect x="266" y="320" width="130" height="40" rx="20" fill="#ffffff" fill-opacity="0.08" stroke="#5865f2" stroke-opacity="0.6"/>
     <text x="331" y="346" text-anchor="middle" fill="#e6e8ff">VPN değil</text>
     <rect x="412" y="320" width="150" height="40" rx="20" fill="#ffffff" fill-opacity="0.08" stroke="#5865f2" stroke-opacity="0.6"/>
