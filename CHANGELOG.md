@@ -1,5 +1,12 @@
 # Değişiklik Günlüğü
 
+## [2.3.3] - 2026-12-21
+
+### Düzeltilenler
+- Windows Discord güncelleme bağlantılarında ilk TLS kaydından sonra kesilen yanıtlar için yöntem seçimi iyileştirildi. Sunucunun başlangıç yanıtı istemciye iletilmeden önce kontrol edilir.
+- TLS denemelerinin hata nedenleri günlüğe eklenir. TLS 1.2 ve 1.3 için yerel testler eklendi.
+- Vodafone AS8386 üzerinde istemci açılışı henüz doğrulanmadı.
+
 ## [2.3.2] - 2026-12-21
 
 ### Düzeltilenler
@@ -183,6 +190,7 @@
 - Tek menülü `.bat`: kur, kaldır, başlat, durdur, log.
 - Antivirüs `hosts` dosyasını koruyorsa anlaşılır hata mesajı verir; `hosts` zaten doğruysa dosyaya dokunmaz.
 
+[2.3.3]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.3.3
 [2.3.2]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.3.2
 [2.3.1]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.3.1
 [2.3.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.3.0

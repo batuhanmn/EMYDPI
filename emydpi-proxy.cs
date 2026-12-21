@@ -26,7 +26,7 @@ using System.Threading;
 
 public static class EmyProxy
 {
-    public const string Version = "2.3.2";
+    public const string Version = "2.3.3";
 
     static readonly object LogLock = new object();
     static string LogPath, StatePath, DnsPath;
@@ -811,9 +811,103 @@ public static class EmyProxy
 
     enum TryResult { Ok, NoConnect, Blocked }
 
+    // Güncelleme bağlantılarında yalnızca ilk TLS kaydını görmek yeterli değil.
+    // İstemciye veri göndermeden önce sunucunun ilk el sıkışma yanıtını bekle.
+    static void ReadSocketExact(Socket s, byte[] b, int count, Stopwatch elapsed, int timeoutMs)
+    {
+        int off = 0;
+        while (off < count)
+        {
+            int left = timeoutMs - (int)elapsed.ElapsedMilliseconds;
+            if (left <= 0) throw new IOException("TLS yanıtı zaman aşımı");
+            s.ReceiveTimeout = left;
+            int n = s.Receive(b, off, count - off, SocketFlags.None);
+            if (n <= 0) throw new IOException("TLS yanıtı yarıda kesildi");
+            off += n;
+        }
+    }
+
+    // 12: TLS 1.2, 13: TLS 1.3, 14: TLS 1.3 HelloRetryRequest.
+    static int ServerHelloKind(byte[] b, int start, int len)
+    {
+        if (len < 38) throw new IOException("eksik ServerHello");
+        int end = start + len;
+        int p = start + 34;
+        int sessionLen = b[p++];
+        if (p + sessionLen + 3 > end) throw new IOException("geçersiz ServerHello");
+        p += sessionLen + 3;
+        if (p == end) return 12;
+        if (p + 2 > end) throw new IOException("geçersiz TLS uzantıları");
+        int extEnd = p + 2 + ((b[p] << 8) | b[p + 1]); p += 2;
+        if (extEnd != end) throw new IOException("geçersiz TLS uzantı uzunluğu");
+        bool tls13 = false;
+        while (p + 4 <= extEnd)
+        {
+            int type = (b[p] << 8) | b[p + 1];
+            int size = (b[p + 2] << 8) | b[p + 3]; p += 4;
+            if (p + size > extEnd) throw new IOException("geçersiz TLS uzantısı");
+            if (type == 43 && size == 2 && b[p] == 3 && b[p + 1] == 4) tls13 = true;
+            p += size;
+        }
+        if (p != extEnd) throw new IOException("eksik TLS uzantısı");
+        if (!tls13) return 12;
+        byte[] retry = { 0xcf,0x21,0xad,0x74,0xe5,0x9a,0x61,0x11,0xbe,0x1d,0x8c,0x02,0x1e,0x65,0xb8,0x91,
+                         0xc2,0xa2,0x11,0x16,0x7a,0xbb,0x8c,0x5e,0x07,0x9e,0x09,0xe2,0xc8,0xa8,0x33,0x9c };
+        for (int i = 0; i < retry.Length; i++) if (b[start + 2 + i] != retry[i]) return 13;
+        return 14;
+    }
+
+    static byte[] ReadServerFlight(Socket s)
+    {
+        const int timeoutMs = 6000, maxBytes = 256 * 1024;
+        Stopwatch elapsed = Stopwatch.StartNew();
+        int hello = 0, parsed = 0;
+        bool changeCipher = false;
+        using (MemoryStream flight = new MemoryStream())
+        using (MemoryStream handshake = new MemoryStream())
+        {
+            for (int records = 0; records < 64; records++)
+            {
+                byte[] hdr = new byte[5]; ReadSocketExact(s, hdr, 5, elapsed, timeoutMs);
+                int size = (hdr[3] << 8) | hdr[4];
+                if (hdr[1] != 3 || size == 0 || size > 18432 || flight.Length + size + 5 > maxBytes)
+                    throw new IOException("geçersiz TLS kaydı");
+                byte[] data = new byte[size]; ReadSocketExact(s, data, size, elapsed, timeoutMs);
+                flight.Write(hdr, 0, 5); flight.Write(data, 0, size);
+                if (hdr[0] == 0x15) throw new IOException("TLS uyarısı");
+                if (hdr[0] == 0x14)
+                {
+                    if (hello == 0) throw new IOException("erken ChangeCipherSpec");
+                    changeCipher = true; continue;
+                }
+                if (hdr[0] == 0x17 && hello == 13) return flight.ToArray();
+                if (hdr[0] != 0x16) throw new IOException("beklenmeyen TLS kaydı");
+                if (changeCipher && hello == 12) return flight.ToArray(); // kısaltılmış TLS 1.2
+                handshake.Write(data, 0, size);
+                byte[] pending = handshake.GetBuffer();
+                while (parsed + 4 <= handshake.Length)
+                {
+                    int length = (pending[parsed + 1] << 16) | (pending[parsed + 2] << 8) | pending[parsed + 3];
+                    if (length > maxBytes) throw new IOException("TLS mesajı çok büyük");
+                    if (parsed + 4 + length > handshake.Length) break;
+                    int kind = pending[parsed];
+                    if (hello == 0)
+                    {
+                        if (kind != 2) throw new IOException("ServerHello bekleniyordu");
+                        hello = ServerHelloKind(pending, parsed + 4, length);
+                        if (hello == 14) return flight.ToArray(); // istemci yeni ClientHello göndermeli
+                    }
+                    else if (hello == 12 && kind == 14) return flight.ToArray();
+                    parsed += 4 + length;
+                }
+            }
+        }
+        throw new IOException("TLS kayıt sınırı aşıldı");
+    }
+
     // NoConnect: sunucuya hiç ulaşılamadı (internet / IP sorunu). Blocked: bağlantı kuruldu ama geçerli cevap yok (DPI).
-    static TryResult TryStrategy(string ip, string strategy, byte[] hdr, byte[] body, int nameOff, int nameLen,
-                                 out Socket server, out byte[] first, out int firstLen)
+    static TryResult TryStrategy(string ip, string strategy, byte[] hdr, byte[] body, int nameOff, int nameLen, bool verifyFlight,
+                                 out Socket server, out byte[] first, out int firstLen, string host)
     {
         first = null; firstLen = 0;
         server = ConnectWithTimeout(ip, ConnectTimeoutMs);
@@ -821,6 +915,12 @@ public static class EmyProxy
         try
         {
             SendHello(server, strategy, hdr, body, nameOff, nameLen);
+            if (verifyFlight)
+            {
+                first = ReadServerFlight(server); firstLen = first.Length;
+                server.ReceiveTimeout = 0;
+                return TryResult.Ok;
+            }
             server.ReceiveTimeout = ReplyTimeoutMs;
             byte[] buf = new byte[64 * 1024];
             int n = server.Receive(buf);
@@ -830,8 +930,9 @@ public static class EmyProxy
             first = buf; firstLen = n;
             return TryResult.Ok;
         }
-        catch
+        catch (Exception e)
         {
+            if (verifyFlight) LogOnce("flight" + host + strategy, 30, "[!] " + host + " TLS denemesi başarısız (" + strategy + ") · " + e.Message);
             try { server.Close(); } catch { }
             server = null;
             return TryResult.Blocked;
@@ -1145,7 +1246,8 @@ public static class EmyProxy
                     if (fresh == null || string.Join(",", fresh) == string.Join(",", ips)) break;
                     ips = fresh; ipIdx = 0; noConnect = 0;
                 }
-                TryResult r = TryStrategy(ips[ipIdx % ips.Length], Strategies[order[k]], hdr, body, nameOff, nameLen, out server, out first, out firstLen);
+                if (updateHost && sw.ElapsedMilliseconds > 20000) break;
+                TryResult r = TryStrategy(ips[ipIdx % ips.Length], Strategies[order[k]], hdr, body, nameOff, nameLen, IsUpdateHost(host), out server, out first, out firstLen, host);
                 if (r == TryResult.Ok) { used = order[k]; break; }
                 if (r == TryResult.NoConnect) { ipIdx++; noConnect++; continue; } // aynı yöntemle başka IP
                 // Güncelleme uçlarında aynı IP'yi farklı yöntemlerle karşılaştır.
