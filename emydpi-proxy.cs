@@ -26,7 +26,7 @@ using System.Threading;
 
 public static class EmyProxy
 {
-    public const string Version = "2.3.3";
+    public const string Version = "2.3.4";
 
     static readonly object LogLock = new object();
     static string LogPath, StatePath, DnsPath;
@@ -170,9 +170,9 @@ public static class EmyProxy
                 HostLearned.Clear();
                 HostDead.Clear();
                 HostDeadUntil.Clear();
+                UpdateAddress.Clear();
                 for (int i = 0; i < FailStreak.Length; i++) FailStreak[i] = 0;
             }
-            lock (UpdateProfileLock) { UpdateProfiles.Clear(); }
             GoodResolver = 0;
             LogOnce("net", 10, "[i] Ağ değişti (Wi-Fi, modem veya VPN). Bağlantı yeniden kontrol ediliyor.");
             if (Mode == "auto") Tune(false);
@@ -932,7 +932,13 @@ public static class EmyProxy
         }
         catch (Exception e)
         {
-            if (verifyFlight) LogOnce("flight" + host + strategy, 30, "[!] " + host + " TLS denemesi başarısız (" + strategy + ") · " + e.Message);
+            if (verifyFlight)
+            {
+                SocketException socketError = e as SocketException;
+                string reason = socketError == null ? e.Message
+                    : socketError.SocketErrorCode + " (" + socketError.NativeErrorCode + ")";
+                LogOnce("flight" + host + strategy, 30, "[!] " + host + " TLS denemesi başarısız (" + strategy + ") · " + reason);
+            }
             try { server.Close(); } catch { }
             server = null;
             return TryResult.Blocked;
@@ -1061,30 +1067,21 @@ public static class EmyProxy
     static readonly object TuneLock = new object();
     static DateTime lastTune = DateTime.MinValue;
 
-    // Masaüstü güncelleyicisinin uçlarını kendi SNI adı ve IP'si ile doğrula.
-    // discord.com için bulunan yöntem diğer uçlarda aynı sonucu vermeyebilir.
-    class UpdateProfile { public string Ip; public DateTime Expires; public int[] Order; }
-    static readonly object UpdateProfileLock = new object();
-    static readonly Dictionary<string, UpdateProfile> UpdateProfiles = new Dictionary<string, UpdateProfile>();
+    // Son çalışan adresi yalnızca güncel DNS yanıtında hâlâ varsa kullan.
+    static readonly Dictionary<string, string> UpdateAddress = new Dictionary<string, string>();
 
     static bool IsUpdateHost(string host)
     {
         return host == "updates.discord.com" || host.EndsWith(".dl2.discordapp.net");
     }
 
-    static int[] ValidatedUpdateOrder(string host, string ip)
+    static int UpdateStartIndex(string host, string[] ips)
     {
-        lock (UpdateProfileLock)
+        lock (HostLearned)
         {
-            UpdateProfile p;
-            if (UpdateProfiles.TryGetValue(host, out p) && p.Ip == ip && p.Expires > DateTime.Now) return p.Order;
-            int[] ms = ProbeAll(host, ip, Strategies);
-            List<int> ok = new List<int>();
-            for (int i = 0; i < ms.Length; i++) if (ms[i] >= 0) ok.Add(i);
-            ok.Sort(delegate (int x, int y) { return StrategyScore(x, ms[x]).CompareTo(StrategyScore(y, ms[y])); });
-            int[] order = ok.ToArray();
-            UpdateProfiles[host] = new UpdateProfile { Ip = ip, Expires = DateTime.Now.AddSeconds(order.Length > 0 ? 60 : 10), Order = order };
-            return order;
+            string preferred;
+            if (!UpdateAddress.TryGetValue(host, out preferred)) return 0;
+            return Math.Max(0, Array.IndexOf(ips, preferred));
         }
     }
 
@@ -1145,6 +1142,8 @@ public static class EmyProxy
             ExpireHostFailures(host);
             HashSet<int> dead;
             HostDead.TryGetValue(host, out dead);
+            int h;
+            if (HostLearned.TryGetValue(host, out h) && (dead == null || !dead.Contains(h))) order.Add(h);
             // Google Cloud (*.dl2.discordapp.net) TCP URG/OOB baytını reddettiği için önce OOB'siz yöntemler denenir
             if (host.EndsWith(".dl2.discordapp.net") && Strategies[Learned].Contains("oob"))
             {
@@ -1154,8 +1153,6 @@ public static class EmyProxy
                     if (fi >= 0 && (dead == null || !dead.Contains(fi)) && !order.Contains(fi)) order.Add(fi);
                 }
             }
-            int h;
-            if (HostLearned.TryGetValue(host, out h) && (dead == null || !dead.Contains(h)) && !order.Contains(h)) order.Add(h);
             if (dead == null || !dead.Contains(Learned)) { if (!order.Contains(Learned)) order.Add(Learned); }
             if (order.Count == 0)
             {
@@ -1206,18 +1203,10 @@ public static class EmyProxy
 
             List<int> order = BuildOrder(host);
             bool updateHost = Mode == "auto" && IsUpdateHost(host);
-            if (updateHost)
-            {
-                // Önce bu uçta TLS ve HTTP yanıtı doğrulanmış yöntemleri dene.
-                // Doğrulama başarısızsa mevcut yöntemler yine denenebilir.
-                int[] verified = ValidatedUpdateOrder(host, ips[0]);
-                List<int> preferred = new List<int>();
-                foreach (int i in verified) if (!IsDeadForHost(host, i)) preferred.Add(i);
-                foreach (int i in order) if (!preferred.Contains(i)) preferred.Add(i);
-                order = preferred;
-            }
             byte[] first = null; int firstLen = 0;
-            int used = -1, ipIdx = 0, noConnect = 0;
+            int used = -1, ipIdx = updateHost ? UpdateStartIndex(host, ips) : 0, noConnect = 0;
+            int attempts = 0;
+            bool triedAlternate = false;
             bool relooked = false, tuned = false;
             List<int> blocked = new List<int>();
             for (int k = 0; server == null; )
@@ -1243,22 +1232,29 @@ public static class EmyProxy
                     if (relooked) break;
                     relooked = true;
                     string[] fresh = Lookup(host, 1);
-                    if (fresh == null || string.Join(",", fresh) == string.Join(",", ips)) break;
+                    if (fresh == null || fresh.Length == 0 || string.Join(",", fresh) == string.Join(",", ips)) break;
                     ips = fresh; ipIdx = 0; noConnect = 0;
                 }
                 if (updateHost && sw.ElapsedMilliseconds > 20000) break;
+                attempts++;
                 TryResult r = TryStrategy(ips[ipIdx % ips.Length], Strategies[order[k]], hdr, body, nameOff, nameLen, IsUpdateHost(host), out server, out first, out firstLen, host);
                 if (r == TryResult.Ok) { used = order[k]; break; }
                 if (r == TryResult.NoConnect) { ipIdx++; noConnect++; continue; } // aynı yöntemle başka IP
-                // Güncelleme uçlarında aynı IP'yi farklı yöntemlerle karşılaştır.
-                if (!updateHost) ipIdx++;
+                ipIdx++;
+                // TLS yanıtı kesildiyse ilk yöntemi ikinci DNS adresinde de dene.
+                // Yalnızca ClientHello gönderildi. İstemciye henüz veri aktarılmadı.
+                if (updateHost && ips.Length > 1 && !triedAlternate)
+                {
+                    triedAlternate = true;
+                    continue;
+                }
                 blocked.Add(order[k]);
                 k++;
             }
             if (server == null)
             {
-                if (blocked.Count == 0) LogOnce("down" + host, 30, "[!] " + svc + ": " + host + " sunucusuna ulaşılamıyor. İnternet kesik olabilir.");
-                else LogOnce("blk" + host, 30, "[!] " + svc + ": " + host + " engeli aşılamadı (" + blocked.Count + " yöntem denendi).");
+                if (blocked.Count == 0 && !triedAlternate) LogOnce("down" + host, 30, "[!] " + svc + ": " + host + " sunucusuna ulaşılamıyor. İnternet kesik olabilir.");
+                else LogOnce("blk" + host, 30, "[!] " + svc + ": " + host + " istemci bağlantısı kurulamadı (" + attempts + " deneme).");
                 client.Close();
                 return;
             }
@@ -1268,9 +1264,14 @@ public static class EmyProxy
                 lock (HostLearned)
                 {
                     HostLearned[host] = used;
-                    FailStreak[used] = 0;
-                    foreach (int b in blocked) FailStreak[b]++;
-                    switchGlobal = !updateHost && blocked.Contains(Learned) && FailStreak[Learned] >= 2;
+                    switchGlobal = false;
+                    if (updateHost) UpdateAddress[host] = ips[ipIdx % ips.Length];
+                    else
+                    {
+                        FailStreak[used] = 0;
+                        foreach (int b in blocked) FailStreak[b]++;
+                        switchGlobal = blocked.Contains(Learned) && FailStreak[Learned] >= 2;
+                    }
                 }
                 if (switchGlobal) SaveLearned(used);
             }
@@ -1296,7 +1297,13 @@ public static class EmyProxy
                     if (!HostDead.TryGetValue(host, out dead)) { dead = new HashSet<int>(); HostDead[host] = dead; }
                     dead.Add(used);
                     if (!HostDeadUntil.ContainsKey(host)) HostDeadUntil[host] = DateTime.UtcNow.AddSeconds(60);
-                    FailStreak[used]++;
+                    if (updateHost)
+                    {
+                        string current;
+                        if (UpdateAddress.TryGetValue(host, out current) && current == ips[ipIdx % ips.Length])
+                            UpdateAddress[host] = ips[(ipIdx + 1) % ips.Length];
+                    }
+                    else FailStreak[used]++;
                 }
                 LogOnce("rst" + host + used, 30, "[!] " + svc + ": " + host + " bağlantı sonrası kesildi (" + Strategies[used] + "), sıradaki yöntem denenecek.");
             }
@@ -1407,7 +1414,7 @@ public static class EmyProxy
 
         string host = discord ? "discord.com" : "www.roblox.com";
         string[] ips = Resolve(host);
-        if (ips == null) { Out("[!] " + host + " adresi bulunamadı. İnternet bağlantını kontrol et."); return 5; }
+        if (ips == null || ips.Length == 0) { Out("[!] " + host + " adresi bulunamadı. İnternet bağlantını kontrol et."); return 5; }
 
         Out("# Engel kontrolü");
         int plain = Probe(host, ips[0], "plain");
@@ -1426,7 +1433,7 @@ public static class EmyProxy
             return 6;
         }
 
-        Out("# Servisler (" + Strategies[best] + " ile)");
+        Out("# HTTPS erişim testleri (" + Strategies[best] + " ile)");
         List<string> hosts = new List<string>();
         if (discord) hosts.AddRange(new string[] { "discord.com", "updates.discord.com", "stable.dl2.discordapp.net", "gateway.discord.gg", "cdn.discordapp.com", "media.discordapp.net" });
         if (roblox) hosts.AddRange(new string[] { "www.roblox.com", "auth.roblox.com", "gamejoin.roblox.com" });
@@ -1434,6 +1441,7 @@ public static class EmyProxy
         foreach (string h in hosts)
         {
             string[] hi = Resolve(h);
+            if (hi != null && hi.Length == 0) hi = null;
             string used = Strategies[best];
             int r = hi == null ? -2 : Probe(h, hi[0], used);
             if (r < 0 && hi != null && hi.Length > 1) r = Probe(h, hi[hi.Length - 1], used);
@@ -1451,8 +1459,9 @@ public static class EmyProxy
         }
         Out("# Sonuç");
         SaveLearned(best);
-        if (bad == 0) Out("[+] Her şey yolunda. Hattına en uygun yöntem: " + Strategies[best]);
+        if (bad == 0) Out("[+] HTTPS erişim testleri geçti. Testte seçilen yöntem: " + Strategies[best]);
         else Out("[!] " + bad + " adrese bağlanılamadı. Birkaç dakika sonra tekrar dene; sürerse raporu bize gönder.");
+        if (discord) Out("[i] Test, Discord masaüstü istemcisinin açılışını ve güncellemesini doğrulamaz. Canlı bağlantı hataları günlükte yer alır.");
         return bad == 0 ? 0 : 6;
     }
 }

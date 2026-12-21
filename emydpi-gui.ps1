@@ -3,7 +3,7 @@
 param([switch]$NoElevate)
 
 $ErrorActionPreference = 'Stop'
-$Version = '2.3.3'
+$Version = '2.3.4'
 $Dir     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Main    = Join-Path $Dir 'emydpi.ps1'
 $LogFile = Join-Path $Dir 'emydpi.log'
@@ -316,13 +316,14 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
               </StackPanel>
             </ScrollViewer>
           </Border>
-          <Grid Grid.Row="2" Margin="0,14,0,0">
+          <StackPanel Grid.Row="2" Margin="0,14,0,0">
             <StackPanel Orientation="Horizontal">
               <Button x:Name="CopyBtn"  Style="{StaticResource Btn}" IsEnabled="False" Content="Raporu kopyala"/>
               <Button x:Name="IssueBtn" Style="{StaticResource Btn}" IsEnabled="False" Margin="10,0,0,0" Content="Sorunu bize bildir"/>
+              <Button x:Name="DiscordLogBtn" Style="{StaticResource Btn}" Margin="10,0,0,0" Content="Discord tanısı"/>
             </StackPanel>
-            <TextBlock x:Name="TestHint" Style="{StaticResource FactName}" VerticalAlignment="Center" HorizontalAlignment="Right" Text="Raporda IP adresin yer almaz."/>
-          </Grid>
+            <TextBlock x:Name="TestHint" Style="{StaticResource FactName}" Margin="0,6,0,0" Text="Discord takıldıysa son 5 dakikayı Discord tanısı ile incele."/>
+          </StackPanel>
         </Grid>
 
         <!-- GÜNLÜK -->
@@ -387,7 +388,9 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
         <Border Background="#1F2330" BorderBrush="#363B4E" BorderThickness="1" CornerRadius="12" Width="470" Padding="26,24" VerticalAlignment="Center" HorizontalAlignment="Center">
           <StackPanel>
             <TextBlock x:Name="DlgTitle" Style="{StaticResource H1}" FontSize="18" TextWrapping="Wrap"/>
-            <TextBlock x:Name="DlgText" Foreground="#C6CBDA" FontSize="13.5" LineHeight="20" TextWrapping="Wrap" Margin="0,10,0,22"/>
+            <ScrollViewer MaxHeight="285" VerticalScrollBarVisibility="Auto" Margin="0,10,0,22">
+              <TextBlock x:Name="DlgText" Foreground="#C6CBDA" FontSize="13.5" LineHeight="20" TextWrapping="Wrap"/>
+            </ScrollViewer>
             <StackPanel x:Name="DlgButtons" Orientation="Horizontal" HorizontalAlignment="Right"/>
           </StackPanel>
         </Border>
@@ -686,6 +689,80 @@ function Read-Log {
     } catch { return @() }
 }
 
+function Get-DiscordDiagnostic([DateTimeOffset]$now) {
+    $culture = [Globalization.CultureInfo]::InvariantCulture
+    $since = $now.AddMinutes(-5)
+    $phoenix = Join-Path $env:LOCALAPPDATA 'Discord\phoenix\logs'
+    $legacy = Join-Path $env:APPDATA 'discord\logs'
+    $paths = @(
+        (Join-Path $phoenix 'discord-desktop.log')
+        (Join-Path $phoenix 'discord-desktop.log.1')
+        (Join-Path $phoenix 'process-1\discord-desktop.log')
+        (Join-Path $legacy 'Discord_updater_rCURRENT.log')
+    )
+    $readable = $false
+    $events = @(foreach ($path in $paths) {
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+        try { $lines = @(Get-Content -LiteralPath $path -Tail 400 -Encoding UTF8); $readable = $true }
+        catch { continue }
+        foreach ($line in $lines) {
+            $time = [DateTimeOffset]::MinValue
+            if ($line.StartsWith('{')) {
+                try { $entry = ConvertFrom-Json -InputObject $line -ErrorAction Stop } catch { continue }
+                if ($entry.target -notmatch 'updater') { continue }
+                if (-not [DateTimeOffset]::TryParse([string]$entry.timestamp, $culture, [Globalization.DateTimeStyles]::AssumeLocal, [ref]$time)) { continue }
+                $message = [string]$entry.message
+                $isError = $entry.level -in 'WARN', 'ERROR'
+            } elseif ($line -match '^\[(?<stamp>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?:\s+(?:Z|[+-]\d{2}:?\d{2}))?)\](?<body>.*)$') {
+                if (-not [DateTimeOffset]::TryParse($Matches.stamp, $culture, [Globalization.DateTimeStyles]::AssumeLocal, [ref]$time)) { continue }
+                $message = $Matches.body
+                $isError = $message -match '\b(?:WARN|ERROR|failed)\b'
+            } else { continue }
+            if ($time -lt $since -or $time -gt $now) { continue }
+
+            # Ham mesajlar, URL yolları ve JSON alanları rapora eklenmez.
+            $detail = switch -Regex ($message) {
+                '\b(?:10054|ConnectionReset|connection reset|forcibly closed)\b' { 'TCP bağlantısı sıfırlandı (ConnectionReset)'; break }
+                '\bNoCurrentVersion\b' { 'Yerel sürüm kaydı bulunamadı (NoCurrentVersion)'; break }
+                '\b(?:timed out|timeout error|deadline exceeded)\b' { 'Zaman aşımı'; break }
+                '\b(?:certificate|UnknownIssuer|CertExpired)\b' { 'Sertifika ile ilgili olay'; break }
+                '\b(?:HTTP[/ ](?:[0-9.]+\s+)?|status(?: code)?\s*[:=]?\s*)([45][0-9]{2})\b' { "HTTP $($Matches[1])"; break }
+                '\b(?:TLS|handshake)\b' { 'TLS ile ilgili olay'; break }
+                '\b(?:Requesting manifest|fetching manifest|checking for updates)\b' { 'Güncelleme kontrolü'; break }
+                'scheduled check ended' { 'Zamanlanmış güncelleme kontrolü sona erdi'; break }
+                default { if ($isError) { 'Güncelleyici hata veya uyarı kaydetti' } }
+            }
+            if ($detail) { [pscustomobject]@{ Time = $time; Text = "Discord · $detail" } }
+        }
+    })
+
+    $proxyEvents = @(foreach ($entry in (Read-Log)) {
+        if ($entry.L -notmatch '(?<![\w.-])(updates\.discord\.com|(?:stable|ptb|canary)\.dl2\.discordapp\.net)(?![\w.-])') { continue }
+        $hostName = $Matches[1]
+        $local = $now.ToLocalTime()
+        $date = $local.Date + [TimeSpan]::ParseExact($entry.T, 'hh\:mm\:ss', $culture)
+        if ($date -gt $local.DateTime) { $date = $date.AddDays(-1) }
+        $time = [DateTimeOffset]::new($date, [TimeZoneInfo]::Local.GetUtcOffset($date))
+        if ($time -lt $since -or $time -gt $now) { continue }
+        $detail = switch -Regex ($entry.L) {
+            'ConnectionReset|10054|zorla kapatıldı' { 'TCP bağlantısı sıfırlandı'; break }
+            'TLS denemesi başarısız' { 'TLS denemesi başarısız'; break }
+            'bağlantı sonrası kesildi' { 'Bağlantı sonrası kesildi'; break }
+            'istemci bağlantısı kurulamadı|engeli aşılamadı' { 'İstemci bağlantısı kurulamadı'; break }
+            'bağlandı' { 'Proxy bağlantısı kuruldu'; break }
+            default { if ($entry.L.StartsWith('[!]')) { 'Bağlantı hatası' } }
+        }
+        if ($detail) { [pscustomobject]@{ Time = $time; Text = "EMYDPI · $hostName · $detail" } }
+    })
+    $rows = @($events + $proxyEvents | Sort-Object Time, Text -Unique | Select-Object -Last 30)
+    $summary = @("EMYDPI $Version Discord tanısı", "Yerel saat · $($since.ToLocalTime().ToString('yyyy-MM-dd HH:mm:ss zzz')) – $($now.ToLocalTime().ToString('HH:mm:ss'))")
+    if (-not $readable) { $summary += 'Discord günlüğü bulunamadı veya okunamadı.' }
+    elseif (-not $events.Count) { $summary += 'Bu aralıkta Discord güncelleyici kaydı bulunamadı.' }
+    if (-not $proxyEvents.Count) { $summary += 'Bu aralıkta Discord güncellemesiyle ilgili EMYDPI kaydı bulunamadı.' }
+    $summary += @($rows | ForEach-Object { "$($_.Time.ToLocalTime().ToString('HH:mm:ss')) · $($_.Text)" })
+    return $summary -join "`r`n"
+}
+
 function Update-Last {
     $l = @(Read-Log)
     if ($l.Count) { $x = $l[-1]; $ui.LastVal.Text = "$($x.T.Substring(0,5))  " + $x.L.Substring(4) } else { $ui.LastVal.Text = 'Henüz kayıt yok' }
@@ -821,6 +898,15 @@ $ui.TestBtn.Add_Click({
     } $ui.TestList $ui.TestScroll -Split
 })
 $ui.CopyBtn.Add_Click({ if (Copy-Text $script:report) { $ui.TestHint.Text = 'Rapor kopyalandı.' } })
+$ui.DiscordLogBtn.Add_Click({
+    $script:discordDiagnostic = Get-DiscordDiagnostic ([DateTimeOffset]::Now)
+    Show-Dialog 'Discord tanısı' ("Özeti inceledikten sonra kopyalayıp bağlantı raporuyla paylaşabilirsin.`r`n`r`n" + $script:discordDiagnostic) @(
+        @{ T = 'Kapat'; S = 'Btn' },
+        @{ T = 'Özeti kopyala'; S = 'Primary'; A = {
+            if (Copy-Text $script:discordDiagnostic) { $ui.TestHint.Text = 'Discord tanısı kopyalandı.' }
+            else { Show-Dialog 'Kopyalanamadı' 'Discord tanısını tekrar açıp kopyalamayı dene.' }
+        } })
+})
 $ui.IssueBtn.Add_Click({
     $null = Copy-Text $script:report
     Show-Dialog 'Rapor kopyalandı' "GitHub'da sorun bildirme sayfası açılacak. Rapor kutusuna Ctrl+V ile yapıştır ve gönder.`n`nGitHub hesabın yoksa ücretsiz açabilirsin." @(

@@ -15,6 +15,59 @@ using System.Text;
 using System.Threading;
 
 public static class LiveTlsFlight {
+    public static void CheckRetry(Type proxy, X509Certificate2 cert) {
+        const string host = "updates.discord.com";
+        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
+        var cache = (System.Collections.IDictionary)proxy.GetField("Cache", flags).GetValue(null);
+        Type entryType = proxy.GetNestedType("CacheEntry", BindingFlags.NonPublic);
+        object entry = Activator.CreateInstance(entryType);
+        entryType.GetField("Ips").SetValue(entry, new string[] {"127.0.0.2", "127.0.0.1"});
+        entryType.GetField("Expires").SetValue(entry, DateTime.Now.AddMinutes(1));
+        cache[host] = entry;
+        var backend = new TcpListener(IPAddress.Loopback, 0);
+        var front = new TcpListener(IPAddress.Loopback, 0);
+        backend.Start();
+        int port = ((IPEndPoint)backend.LocalEndpoint).Port;
+        var broken = new TcpListener(IPAddress.Parse("127.0.0.2"), port);
+        try {
+            broken.Start();
+            front.Start();
+            proxy.GetField("TargetPort").SetValue(null, port);
+            var worker = System.Threading.Tasks.Task.Run(delegate {
+                proxy.GetMethod("Handle", flags).Invoke(null, new object[] {front.AcceptTcpClient()});
+            });
+            var upstream = System.Threading.Tasks.Task.Run(delegate {
+                using (var first = broken.AcceptTcpClient()) {
+                    first.ReceiveTimeout = 4000;
+                    if (first.GetStream().ReadByte() != 22) throw new IOException("Missing hello");
+                    first.Client.LingerState = new LingerOption(true, 0);
+                }
+                using (var second = backend.AcceptTcpClient())
+                using (var tls = new SslStream(second.GetStream())) {
+                    second.ReceiveTimeout = 5000;
+                    tls.AuthenticateAsServer(cert, false, SslProtocols.Tls12, false);
+                    if (tls.ReadByte() != 42) throw new IOException("Missing request");
+                    tls.WriteByte(43);
+                }
+            });
+            using (var client = new TcpClient("127.0.0.1", ((IPEndPoint)front.LocalEndpoint).Port))
+            using (var tls = new SslStream(client.GetStream(), false, delegate { return true; })) {
+                client.ReceiveTimeout = 10000;
+                tls.AuthenticateAsClient(host, null, SslProtocols.Tls12, false);
+                tls.WriteByte(42);
+                if (tls.ReadByte() != 43) throw new IOException("Missing response");
+            }
+            if (!upstream.Wait(6000) || !worker.Wait(6000)) throw new TimeoutException();
+            var addresses = (System.Collections.IDictionary)proxy.GetField("UpdateAddress", flags).GetValue(null);
+            if ((string)addresses[host] != "127.0.0.1") throw new Exception("Address not learned");
+            Console.WriteLine("PASS updater reset on first address, TLS and data on second");
+        } finally {
+            front.Stop();
+            broken.Stop();
+            backend.Stop();
+            cache.Remove(host);
+        }
+    }
     sealed class Bridge : Stream {
         readonly Type proxy; readonly string strategy;
         Socket socket; NetworkStream stream; byte[] buffered; int offset;
@@ -96,6 +149,7 @@ try {
         $cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new($pfx, 'local-test', [Security.Cryptography.X509Certificates.X509KeyStorageFlags]::UserKeySet)
     } finally { $temporary.Dispose() }
     try {
+        [LiveTlsFlight]::CheckRetry([EmyProxy], $cert)
         foreach ($protocol in [Security.Authentication.SslProtocols]::Tls12, [Security.Authentication.SslProtocols]::Tls13) {
             foreach ($strategy in 'plain', 'tlsrec', 'tlsrecmid', 'split2') {
                 [LiveTlsFlight]::Check([EmyProxy], $cert, $protocol, $strategy)

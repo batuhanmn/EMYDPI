@@ -1,5 +1,12 @@
 # Değişiklik Günlüğü
 
+## [2.3.4] - 2026-12-21
+
+- Windows otomatik modunda Discord güncellemesi sırasında TLS kesilirse proxy, DNS yanıtında varsa ikinci adresi aynı yöntemle dener. Son çalışan adresi önceliklendirir.
+- Güncelleme isteği artık 19 ayrı ön testin tamamlanmasını beklemez.
+- Bağlantı testi Windows kararlı sürümünün güncelleme listesini kontrol eder. Discord tanısı son beş dakikadaki güncelleyici ve proxy olaylarını yerel saatte gösterir.
+- İlk adresin bağlantıyı sıfırladığı senaryo yerel testlere eklendi.
+
 ## [2.3.3] - 2026-12-21
 
 ### Düzeltilenler
@@ -190,6 +197,7 @@
 - Tek menülü `.bat`: kur, kaldır, başlat, durdur, log.
 - Antivirüs `hosts` dosyasını koruyorsa anlaşılır hata mesajı verir; `hosts` zaten doğruysa dosyaya dokunmaz.
 
+[2.3.4]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.3.4
 [2.3.3]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.3.3
 [2.3.2]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.3.2
 [2.3.1]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.3.1

@@ -1,4 +1,4 @@
-﻿# EMYDPI v2.3.3 - Discord ve Roblox için yerel DPI/DNS atlatma
+﻿# EMYDPI v2.3.4 - Discord ve Roblox için yerel DPI/DNS atlatma
 # https://github.com/yigitislamoglu/EMYDPI  (MIT)
 # 1) hosts     : seçilen servislerin alan adları -> 127.0.0.1
 # 2) DNS kuralı: sadece bu servislerin DNS sorguları EMYDPI'ye gelir, cevap şifreli DNS'ten (önce Cloudflare) verilir
@@ -424,9 +424,53 @@ function Test-Port443 {
 }
 
 # ---------------- bağlantı testi ----------------
+function Test-DiscordManifest {
+    Step 'Discord masaüstü güncellemesi'
+    if (-not (Proxy-Running) -or ([Net.Dns]::GetHostAddresses('updates.discord.com') -notcontains [Net.IPAddress]::Loopback)) {
+        Info 'Güncelleme adresi yerel proxy üzerinden doğrulanamadı. EMYDPI durumunu ve yönlendirmeyi kontrol et.'
+        return $false
+    }
+    $app = if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Discord\phoenix\logs\discord-desktop.log')) { 'phoenix' } else { 'app' }
+    $arch = if ([Environment]::Is64BitOperatingSystem) { 'x64' } else { 'x86' }
+    $request = [Net.HttpWebRequest]::Create("https://updates.discord.com/distributions/$app/manifests/latest?install_id=0&channel=stable&platform=win&arch=$arch")
+    $request.Proxy = $null
+    $request.AllowAutoRedirect = $false
+    $request.Timeout = 15000
+    $request.ReadWriteTimeout = 8000
+    $request.KeepAlive = $false
+    $response = $null
+    try {
+        $response = $request.GetResponse()
+        $reader = [IO.StreamReader]::new($response.GetResponseStream())
+        try { $manifest = $reader.ReadToEnd() | ConvertFrom-Json }
+        finally { $reader.Dispose() }
+        if ($response.StatusCode -eq 200 -and $manifest.full.host_version -and $manifest.full.url -like 'https://*') {
+            Ok "Yerel proxy üzerinden Discord güncelleme listesi alındı ($app, $arch)."
+            return $true
+        }
+        Bad "Discord geçerli bir güncelleme listesi döndürmedi ($app, $arch)."
+    } catch [Net.WebException] {
+        $reason = $_.Exception.Status
+        if ($_.Exception.Response) {
+            $reason = 'HTTP ' + [int]$_.Exception.Response.StatusCode
+            $_.Exception.Response.Dispose()
+        }
+        Bad "Discord güncelleme isteği başarısız ($app, $arch) · $reason"
+    } catch {
+        Bad 'Discord güncelleme yanıtı okunamadı.'
+    } finally { if ($response) { $response.Dispose() } }
+    return $false
+}
+
 function Invoke-LineTest([string[]]$svc) {
     Add-Type -Path $ProxyCs
-    return [EmyProxy]::Diagnose($LogFile, ($svc -join ','))
+    $result = [EmyProxy]::Diagnose($LogFile, ($svc -join ','))
+    if ($svc -contains 'Discord') {
+        try { $ok = Test-DiscordManifest }
+        catch { Bad 'Discord güncelleme adresi kontrol edilemedi.'; $ok = $false }
+        if (-not $ok -and $result -eq 0) { $result = 6 }
+    }
+    return $result
 }
 
 # ---------------- işlemler ----------------
