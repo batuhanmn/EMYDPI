@@ -1153,6 +1153,17 @@ public static class EmyProxy
                 }
             }
             if (dead == null || !dead.Contains(Learned)) { if (!order.Contains(Learned)) order.Add(Learned); }
+            // RedBox için bildirilen iki baytlık bölmeyi güncelleme uçlarında
+            // çalışan ilk tercihin hemen ardından dene.
+            if (IsUpdateHost(host))
+            {
+                int split = Array.IndexOf(Strategies, "split2");
+                if (split >= 0 && (dead == null || !dead.Contains(split)) && order.IndexOf(split) != 0)
+                {
+                    order.Remove(split);
+                    order.Insert(Math.Min(1, order.Count), split);
+                }
+            }
             if (order.Count == 0)
             {
                 if (dead != null)
