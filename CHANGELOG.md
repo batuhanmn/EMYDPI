@@ -1,5 +1,10 @@
 # Değişiklik Günlüğü
 
+## [2.1.2] - 2026-12-21
+
+### Düzeltilenler
+- **Discord masaüstü istemcisi ("Update Failed"):** `updates.discord.com`'un yönlendirdiği `stable.dl2.discordapp.net`, `canary.dl2.discordapp.net`, `ptb.dl2.discordapp.net`, `dl2.discordapp.net` ve `router.discordapp.net` alan adları `hosts` listesine eklendi (hem Windows hem Linux). Tarayıcıda Discord açılırken masaüstü uygulamasının güncelleme indirmesinin takılması giderildi.
+
 ## [2.1.1] - 2026-12-21
 
 ### Yeni
@@ -126,6 +131,7 @@
 - Tek menülü `.bat`: kur, kaldır, başlat, durdur, log.
 - Antivirüs `hosts` dosyasını koruyorsa anlaşılır hata mesajı verir; `hosts` zaten doğruysa dosyaya dokunmaz.
 
+[2.1.2]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.1.2
 [2.1.1]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.1.1
 [2.1.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.1.0
 [2.0.1]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.0.1

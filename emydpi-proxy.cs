@@ -26,7 +26,7 @@ using System.Threading;
 
 public static class EmyProxy
 {
-    public const string Version = "2.1.1";
+    public const string Version = "2.1.2";
 
     static readonly object LogLock = new object();
     static string LogPath, StatePath, DnsPath;

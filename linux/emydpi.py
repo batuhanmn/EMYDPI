@@ -21,7 +21,7 @@ import threading
 import time
 import urllib.request
 
-VERSION = "2.1.1"
+VERSION = "2.1.2"
 STATE_VERSION = "v7:"
 
 BEGIN_MARK = "# >>> EMYDPI BASLANGIC (otomatik - elle duzenlemeyin)"
@@ -38,7 +38,9 @@ SERVICE_DOMAINS = {
         "discord.media", "latency.discord.media",
         "discord.co", "discord.new", "discord.gift", "discord.dev",
         "discordapp.com", "www.discordapp.com", "cdn.discordapp.com",
-        "dl.discordapp.net", "media.discordapp.net",
+        "dl.discordapp.net", "dl2.discordapp.net", "stable.dl2.discordapp.net",
+        "canary.dl2.discordapp.net", "ptb.dl2.discordapp.net",
+        "media.discordapp.net", "router.discordapp.net",
         "images-ext-1.discordapp.net", "images-ext-2.discordapp.net",
         "discordcdn.com",
     ],

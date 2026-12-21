@@ -1,4 +1,4 @@
-﻿# EMYDPI v2.1.1 - Discord ve Roblox için yerel DPI/DNS atlatma
+﻿# EMYDPI v2.1.2 - Discord ve Roblox için yerel DPI/DNS atlatma
 # https://github.com/yigitislamoglu/EMYDPI  (MIT)
 # 1) hosts     : seçilen servislerin alan adları -> 127.0.0.1
 # 2) DNS kuralı: sadece bu servislerin DNS sorguları EMYDPI'ye gelir, cevap şifreli DNS'ten (önce Cloudflare) verilir
@@ -50,7 +50,9 @@ $ServiceDomains = [ordered]@{
         'discord.media', 'latency.discord.media',
         'discord.co', 'discord.new', 'discord.gift', 'discord.dev',
         'discordapp.com', 'www.discordapp.com', 'cdn.discordapp.com',
-        'dl.discordapp.net', 'media.discordapp.net',
+        'dl.discordapp.net', 'dl2.discordapp.net', 'stable.dl2.discordapp.net',
+        'canary.dl2.discordapp.net', 'ptb.dl2.discordapp.net',
+        'media.discordapp.net', 'router.discordapp.net',
         'images-ext-1.discordapp.net', 'images-ext-2.discordapp.net',
         'discordcdn.com'
         # Resim/dosya yükleme sunucusu (storage.googleapis.com) engelli değil: doğrudan gider, daha hızlı
