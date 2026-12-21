@@ -426,8 +426,18 @@ function Test-Port443 {
 # ---------------- bağlantı testi ----------------
 function Test-DiscordManifest {
     Step 'Discord masaüstü güncellemesi'
-    if (-not (Proxy-Running) -or ([Net.Dns]::GetHostAddresses('updates.discord.com') -notcontains [Net.IPAddress]::Loopback)) {
-        Info 'Güncelleme adresi yerel proxy üzerinden doğrulanamadı. EMYDPI durumunu ve yönlendirmeyi kontrol et.'
+    $proxyIds = @(Get-ProxyProcs | ForEach-Object { $_.ProcessId })
+    if (!$proxyIds.Count) {
+        Bad 'EMYDPI proxy çalışmıyor. Durum ekranından Kur veya Başlat seçeneğini kullan.'
+        return $false
+    }
+    $listener = Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 443 -State Listen -ErrorAction SilentlyContinue
+    if (!$listener -or $proxyIds -notcontains $listener.OwningProcess) {
+        Bad 'EMYDPI işlemi açık ancak yerel 443 portunu dinlemiyor. Günlükteki başlangıç hatasını kontrol et.'
+        return $false
+    }
+    if ([Net.Dns]::GetHostAddresses('updates.discord.com') -notcontains [Net.IPAddress]::Loopback) {
+        Bad 'Discord güncelleme adresi EMYDPI''ye yönlenmiyor. Durum ekranında Discord seçimini kontrol edip Onar seçeneğini kullan.'
         return $false
     }
     $app = if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Discord\phoenix\logs\discord-desktop.log')) { 'phoenix' } else { 'app' }

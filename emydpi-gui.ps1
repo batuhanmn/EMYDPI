@@ -889,7 +889,7 @@ $ui.TestBtn.Add_Click({
         try { $av = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | ForEach-Object { $_.displayName } | Select-Object -Unique) -join ', ' } catch { }
         $os = [Environment]::OSVersion.Version
         $bad = @(Read-Log | Where-Object { $_.L.StartsWith('[!]') } | Select-Object -Last 10 | ForEach-Object { "$($_.T) $($_.L)" })
-        $txt = "EMYDPI $Version bağlantı raporu`r`nTarih: $(Get-Date -Format 'yyyy-MM-dd HH:mm')`r`nWindows: $os`r`nAntivirüs: $av`r`nYöntem ayarı: $($script:status.mode)`r`n`r`n" +
+        $txt = "EMYDPI $Version bağlantı raporu`r`nTarih: $(Get-Date -Format 'yyyy-MM-dd HH:mm')`r`nWindows: $os`r`nAntivirüs: $av`r`nYöntem ayarı: $(if ($script:status.mode) { $script:status.mode } else { 'görev ayarı okunamadı' })`r`n`r`n" +
                ($all.Trim() -replace "`r?`n", "`r`n") + $(if ($bad.Count) { "`r`n`r`n# Son sorunlar`r`n" + ($bad -join "`r`n") } else { '' })
         $script:report = $txt
         try { [IO.File]::WriteAllText($Report, $txt, (New-Object Text.UTF8Encoding $true)) } catch { }

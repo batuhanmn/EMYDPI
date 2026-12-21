@@ -991,12 +991,7 @@ public static class EmyProxy
             using (HelloStream hs = new HelloStream(s, strategy))
             using (SslStream ssl = new SslStream(hs))
             {
-                // Windows 11/10 (1903+) üzerinde TLS 1.3 dener; desteklemeyen sistemde TLS 1.2'ye düşer.
-                // TLS 1.3'te sunucu sertifikası şifreli olduğu için DPI sertifikayı okuyamaz.
-                const SslProtocols Tls13 = (SslProtocols)12288;
-                try { ssl.AuthenticateAsClient(host, null, Tls13 | SslProtocols.Tls12, false); }
-                catch (ArgumentException) { ssl.AuthenticateAsClient(host, null, SslProtocols.Tls12, false); }
-                catch (NotSupportedException) { ssl.AuthenticateAsClient(host, null, SslProtocols.Tls12, false); }
+                ssl.AuthenticateAsClient(host, null, ProbeProtocols, false);
                 byte[] req = Encoding.ASCII.GetBytes("HEAD / HTTP/1.1\r\nHost: " + host + "\r\nUser-Agent: EMYDPI\r\nConnection: close\r\n\r\n");
                 ssl.Write(req);
                 byte[] b = new byte[64];
@@ -1007,6 +1002,10 @@ public static class EmyProxy
         catch { return -1; }
         finally { try { s.Close(); } catch { } }
     }
+
+    // Schannel TLS 1.3 desteği Windows Server 2022 ve Windows 11 ile başlar.
+    static readonly SslProtocols ProbeProtocols = Environment.OSVersion.Version.Build >= 20348
+        ? SslProtocols.Tls12 | (SslProtocols)12288 : SslProtocols.Tls12;
 
     static int[] ProbeAll(string host, string ip, string[] strategies)
     {
@@ -1417,15 +1416,22 @@ public static class EmyProxy
         if (ips == null || ips.Length == 0) { Out("[!] " + host + " adresi bulunamadı. İnternet bağlantını kontrol et."); return 5; }
 
         Out("# Engel kontrolü");
+        Out("[i] Windows test protokolleri: " + (ProbeProtocols == SslProtocols.Tls12 ? "TLS 1.2" : "TLS 1.2 / 1.3"));
         int plain = Probe(host, ips[0], "plain");
-        if (plain == -2) { Out("[!] " + host + " sunucusuna ulaşılamıyor. İnternet bağlantını veya VPN'ini kontrol et."); return 5; }
+        if (plain == -2 && ips.Length == 1) { Out("[!] " + host + " sunucusuna ulaşılamıyor."); return 5; }
         Out(plain >= 0 ? "[i] Bu hatta " + host + " şu an engelli görünmüyor (" + plain + " ms)."
-                       : "[i] " + host + " bu hatta engelli. Yöntemler deneniyor.");
+                       : "[i] " + host + " doğrudan HTTPS denemesi başarısız. Yöntemler deneniyor.");
 
         Out("# Yöntemler");
         int[] ms = ProbeAll(host, ips[0], Strategies);
-        for (int i = 0; i < Strategies.Length; i++) Out((ms[i] >= 0 ? "[+] " : "[i] ") + Strategies[i] + ": " + ResultText(ms[i]));
         int best = PickBest(ms, host, ips[0]);
+        if (best < 0 && ips.Length > 1)
+        {
+            Out("[i] İlk adreste doğrulama başarısız. İkinci adresin sonuçları gösteriliyor.");
+            ms = ProbeAll(host, ips[1], Strategies);
+            best = PickBest(ms, host, ips[1]);
+        }
+        for (int i = 0; i < Strategies.Length; i++) Out((ms[i] >= 0 ? "[+] " : "[i] ") + Strategies[i] + ": " + ResultText(ms[i]));
         if (best < 0)
         {
             Out("# Sonuç");
