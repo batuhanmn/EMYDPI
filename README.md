@@ -6,6 +6,7 @@
   <a href="https://github.com/yigitislamoglu/EMYDPI/releases/latest"><img src="https://img.shields.io/github/v/release/yigitislamoglu/EMYDPI?style=for-the-badge&color=5865F2&label=s%C3%BCr%C3%BCm" alt="Sürüm"></a>
   <a href="https://github.com/yigitislamoglu/EMYDPI/releases"><img src="https://img.shields.io/github/downloads/yigitislamoglu/EMYDPI/total?style=for-the-badge&color=3BA55D&label=indirme" alt="İndirme"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10 | 11">
+  <a href="macos/README.md"><img src="https://img.shields.io/badge/macOS%2013%2B-Beta-24292F?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 13+ Beta"></a>
   <a href="linux/README.md"><img src="https://img.shields.io/badge/Fedora%20%7C%20Linux-Python%203-51A2DA?style=for-the-badge&logo=fedora&logoColor=white" alt="Fedora | Linux"></a>
   <a href="#guvenlik"><img src="https://img.shields.io/badge/VirusTotal-Do%C4%9Frulanabilir-3BA55D?style=for-the-badge&logo=virustotal&logoColor=white" alt="VirusTotal"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/yigitislamoglu/EMYDPI?style=for-the-badge&color=8B95FF&label=lisans" alt="Lisans"></a>
@@ -19,21 +20,16 @@
   <img src="https://img.shields.io/badge/19%20DPI%20Y%C3%B6ntemi-Otomatik-2F8F57?style=flat-square" alt="19 DPI Yöntemi">
 </p>
 
-<p align="center">
-  <a href="https://github.com/yigitislamoglu/EMYDPI/releases/latest/download/EMYDPI.zip">
-    <img src="https://img.shields.io/badge/%E2%AC%87%20%C4%B0ND%C4%B0R-EMYDPI.zip%20(v2.3.4)-5865F2?style=for-the-badge" alt="İndir" height="44">
-  </a>
-</p>
+## İndir
 
----
+| Sistem | Paket | Kurulum |
+| --- | --- | --- |
+| Windows 10 / 11 | [**EMYDPI.zip**](https://github.com/yigitislamoglu/EMYDPI/releases/latest/download/EMYDPI.zip) · v2.3.4 | [Windows rehberi](#windows-kurulum) |
+| macOS 13+ · Apple Silicon (M serisi) | [**Apple Silicon DMG**](https://github.com/yigitislamoglu/EMYDPI/releases/download/macos-2.4.0-beta.1/EMYDPI-macOS-arm64.dmg) · 2.4.0 Beta 1 | [Mac rehberi](macos/README.md) |
+| macOS 13+ · Intel | [**Intel DMG**](https://github.com/yigitislamoglu/EMYDPI/releases/download/macos-2.4.0-beta.1/EMYDPI-macOS-x86_64.dmg) · 2.4.0 Beta 1 | [Mac rehberi](macos/README.md) |
+| Fedora / Linux | [**EMYDPI.zip**](https://github.com/yigitislamoglu/EMYDPI/releases/latest/download/EMYDPI.zip) · linux/ klasörü | [Linux rehberi](linux/README.md) |
 
-**EMYDPI**, Discord ve Roblox için açık kaynaklı bir bağlantı aracıdır. Windows, [Fedora / Linux](linux/README.md) ve [macOS](macos/README.md) sürümleri bulunur.
-
-### macOS 13+ · İlk beta
-
-[Apple Silicon indir](https://github.com/yigitislamoglu/EMYDPI/releases/download/macos-2.4.0-beta.1/EMYDPI-macOS-arm64.dmg) · [Intel indir](https://github.com/yigitislamoglu/EMYDPI/releases/download/macos-2.4.0-beta.1/EMYDPI-macOS-x86_64.dmg) · [Kurulum ve kaldırma](macos/README.md)
-
-Mac sürümünde menü çubuğu, otomatik yöntem seçimi, Discord tanısı ve GitHub güncelleme kontrolü bulunur. Apple Developer ID imzası ve noter onayı yoktur. Gatekeeper açılışı engelleyebilir.
+**Mac kullanıcıları** işlemci modelini Apple menüsü → Bu Mac Hakkında ekranında görebilir. [Mac betasında](https://github.com/yigitislamoglu/EMYDPI/releases/tag/macos-2.4.0-beta.1) Apple Developer ID imzası ve noter onayı bulunmuyor. Gatekeeper açılışı engelleyebilir.
 
 ## Windows özellikleri
 
@@ -46,6 +42,8 @@ Mac sürümünde menü çubuğu, otomatik yöntem seçimi, Discord tanısı ve G
 | 🧩 **Harici dosya ve sürücü yok** | `.exe`, `.dll` veya WinDivert sürücüsü içermez. Sadece Windows'un yerleşik PowerShell + .NET bileşenleri; her satır okunabilir. |
 | 🔒 **VPN değil, ping artmaz** | Trafik başka bir sunucuya gitmez; doğrudan Discord ve Roblox'a bağlanırsın. |
 | ⚡ **Kur ve unut** | Bilgisayar açıldığında arka planda, pencere açmadan kendiliğinden başlar. |
+
+<a id="windows-kurulum"></a>
 
 ## 🚀 Windows kurulumu
 
