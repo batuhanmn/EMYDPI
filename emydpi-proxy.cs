@@ -26,7 +26,7 @@ using System.Threading;
 
 public static class EmyProxy
 {
-    public const string Version = "2.3.0";
+    public const string Version = "2.3.1";
 
     static readonly object LogLock = new object();
     static string LogPath, StatePath, DnsPath;
@@ -52,11 +52,12 @@ public static class EmyProxy
     // multi       : alan adı 3 baytlık çok sayıda TLS kaydına bölünür.
     // frag        : alan adı bitene kadar 1 baytlık TCP parçaları.
     static readonly string[] Strategies = {
-        "splitsni", "split2", "oob2", "oob", "oobmid", "oobdis", "disoob", "disoobsni", "splitdis", "oobtls",
+        "splitsni", "split2", "tlsrec", "tlsrecmid", "tlsrec2",
+        "oob2", "oob", "oobmid", "oobdis", "disoob", "disoobsni", "splitdis", "oobtls",
         "disordersni", "disordertls", "disorder",
-        "tlsrec", "recfrag", "multi", "frag"
+        "recfrag", "multi", "frag"
     };
-    const string StateVersion = "v8:";
+    const string StateVersion = "v9:";
     const int ConnectTimeoutMs = 3000;
     const int ReplyTimeoutMs = 3000;
 
@@ -744,6 +745,19 @@ public static class EmyProxy
                 Thread.Sleep(5);
                 Send(ss, Record(hdr, body, a, recLen - a), 0, 5 + recLen - a);
                 break;
+            case "tlsrecmid":
+                Send(ss, Record(hdr, body, 0, mid), 0, 5 + mid);
+                Thread.Sleep(5);
+                Send(ss, Record(hdr, body, mid, recLen - mid), 0, 5 + recLen - mid);
+                break;
+            case "tlsrec2":
+                {
+                    int c2 = Math.Min(5, recLen - 1);
+                    Send(ss, Record(hdr, body, 0, c2), 0, 5 + c2);
+                    Thread.Sleep(5);
+                    Send(ss, Record(hdr, body, c2, recLen - c2), 0, 5 + recLen - c2);
+                    break;
+                }
             case "recfrag":
                 {
                     byte[] two = Join(Record(hdr, body, 0, a), Record(hdr, body, a, recLen - a));
@@ -899,13 +913,30 @@ public static class EmyProxy
         return res;
     }
 
+    static int StrategyScore(int idx, int ms)
+    {
+        int pen = idx * 15;
+        if (Strategies[idx].Contains("oob")) pen += 200;   // OOB'siz yöntem çalışıyorsa her zaman onu seç
+        if (Strategies[idx] == "frag") pen += 400;         // son çare
+        return ms + pen;
+    }
+
+    static bool IsDeadForHost(string host, int idx)
+    {
+        lock (HostLearned)
+        {
+            HashSet<int> dead;
+            return HostDead.TryGetValue(host, out dead) && dead.Contains(idx);
+        }
+    }
+
     // Çalışan en iyi yöntemi seçer; seçileni ikinci bir bağlantıyla doğrular. Yoksa -1.
     static int PickBest(int[] ms, string host, string ip)
     {
         List<int> ok = new List<int>();
         for (int i = 0; i < ms.Length; i++) if (ms[i] >= 0) ok.Add(i);
-        // listedeki öncelik de hesaba katılır: küçük süre farkı yüzünden zayıf yönteme geçme
-        ok.Sort(delegate (int x, int y) { return (ms[x] + x * 60).CompareTo(ms[y] + y * 60); });
+        // OOB'siz ve hızlı yöntemleri tercih et (hem Cloudflare hem Google Cloud uyumu)
+        ok.Sort(delegate (int x, int y) { return StrategyScore(x, ms[x]).CompareTo(StrategyScore(y, ms[y])); });
         foreach (int i in ok) if (Probe(host, ip, Strategies[i]) >= 0) return i;
         return ok.Count > 0 ? ok[0] : -1;
     }
@@ -973,7 +1004,7 @@ public static class EmyProxy
             // Google Cloud (*.dl2.discordapp.net) TCP URG/OOB baytını reddettiği için önce OOB'siz yöntemler denenir
             if (host.EndsWith(".dl2.discordapp.net") && Strategies[Learned].Contains("oob"))
             {
-                foreach (string fb in new string[] { "splitsni", "split2", "splitdis" })
+                foreach (string fb in new string[] { "splitsni", "split2", "tlsrec", "tlsrecmid", "tlsrec2", "splitdis", "disordertls", "recfrag", "multi" })
                 {
                     int fi = Array.IndexOf(Strategies, fb);
                     if (fi >= 0 && (dead == null || !dead.Contains(fi)) && !order.Contains(fi)) order.Add(fi);
@@ -1044,10 +1075,10 @@ public static class EmyProxy
                         // bilinen yöntem geçemedi: hepsini aynı anda dene, kazananı kullan
                         tuned = true;
                         Tune(true);
-                        if (!order.Contains(Learned)) { order.Add(Learned); continue; }
+                        if (!order.Contains(Learned) && !IsDeadForHost(host, Learned)) { order.Add(Learned); continue; }
                     }
                     int nextIdx = -1;
-                    for (int i = 0; i < Strategies.Length && nextIdx < 0; i++) if (!order.Contains(i)) nextIdx = i;
+                    for (int i = 0; i < Strategies.Length && nextIdx < 0; i++) if (!order.Contains(i) && !IsDeadForHost(host, i)) nextIdx = i;
                     if (nextIdx < 0 || sw.ElapsedMilliseconds > 20000) break;
                     order.Add(nextIdx);
                 }
@@ -1251,7 +1282,7 @@ public static class EmyProxy
             string note = "";
             if (r < 0 && hi != null && used.Contains("oob"))
             {
-                foreach (string fb in new string[] { "splitsni", "split2", "splitdis", "disordersni", "disorder", "frag", "plain" })
+                foreach (string fb in new string[] { "splitsni", "split2", "tlsrec", "tlsrecmid", "tlsrec2", "splitdis", "disordertls", "disordersni", "disorder", "recfrag", "multi", "frag", "plain" })
                 {
                     int rf = Probe(h, hi[0], fb);
                     if (rf >= 0) { r = rf; note = " (" + fb + ")"; break; }

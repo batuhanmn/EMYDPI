@@ -1,5 +1,15 @@
 # Değişiklik Günlüğü
 
+## [2.3.1] - 2026-12-21
+
+### Yeni
+- 📡 **`tlsrecmid` ve `tlsrec2` eklendi (toplam 19 yöntem):** Hiperonline ve sıkı DPI hatları için SNI ortasından (`tlsrecmid`) ve 5. bayttan (`tlsrec2`) iki TLS kaydına bölme yöntemleri eklendi (Windows ve Linux).
+
+### Düzeltilenler
+- **Vodafone Net `AS15924` için `tlsrec` önceliği (`StrategyScore`):** Eski `idx * 60` puanlaması indeks 13'teki `tlsrec` (82 ms) yerine `oob` (86 ms) seçtiriyordu. Yeni puanlama OOB'siz çalışan yöntemleri (ör. `splitsni`, `split2`, `tlsrec`) önceliklendirir; böylece hem Cloudflare hem Google Cloud (`stable.dl2.discordapp.net`) uyumu sağlanır.
+- **`HostDead` döngü hatası giderildi:** `updates.discord.com` gibi bir adreste `oob` bağlantı sonrası kesildiğinde `Handle()` içindeki yedek döngü artık `IsDeadForHost()` kontrolü yaparak aynı yöntemi tekrar denemiyor.
+- **Google Cloud yedek listesi genişletildi:** `*.dl2.discordapp.net` OOB'siz yedek listesine `tlsrec`, `tlsrecmid`, `tlsrec2`, `disordertls`, `recfrag`, `multi` eklendi.
+
 ## [2.3.0] - 2026-12-21
 
 ### Yeni
@@ -166,6 +176,7 @@
 - Tek menülü `.bat`: kur, kaldır, başlat, durdur, log.
 - Antivirüs `hosts` dosyasını koruyorsa anlaşılır hata mesajı verir; `hosts` zaten doğruysa dosyaya dokunmaz.
 
+[2.3.1]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.3.1
 [2.3.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.3.0
 [2.2.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.2.0
 [2.1.3]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.1.3

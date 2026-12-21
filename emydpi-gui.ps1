@@ -3,7 +3,7 @@
 param([switch]$NoElevate)
 
 $ErrorActionPreference = 'Stop'
-$Version = '2.3.0'
+$Version = '2.3.1'
 $Dir     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Main    = Join-Path $Dir 'emydpi.ps1'
 $LogFile = Join-Path $Dir 'emydpi.log'
@@ -553,6 +553,9 @@ $Modes = @(
     @('auto',        'Otomatik (önerilen)', 'Hattına uyan yöntemi kendisi bulur, operatör değişince yeniden ayarlar'),
     @('splitsni',    'splitsni',    'En uyumlusu: Cloudflare ve Google Cloud ile çalışır (3 TCP parçası)'),
     @('split2',      'split2',      'İlk 2 baytı ayrı TCP parçasıyla gönderir (Zapret multisplit)'),
+    @('tlsrec',      'tlsrec',      'Site adını iki TLS kaydına böler (Vodafone Net AS15924 ile uyumlu)'),
+    @('tlsrecmid',   'tlsrecmid',   'Site adının ortasından iki TLS kaydına böler'),
+    @('tlsrec2',     'tlsrec2',     'ClientHello başından (5. bayt) iki TLS kaydına böler'),
     @('oob2',        'oob2',        'Hızlı (ByeDPI -o1). Kaspersky ile uyumlu'),
     @('oob',         'oob',         'Alan adının başında tek parça OOB (ByeDPI -o1+s)'),
     @('oobmid',      'oobmid',      'Alan adının ortasında tek parça OOB'),
@@ -564,7 +567,6 @@ $Modes = @(
     @('disordersni', 'disordersni', 'Alan adının başını ters sırayla gönderir'),
     @('disordertls', 'disordertls', 'İki TLS kaydına bölüp ters sırayla gönderir'),
     @('disorder',    'disorder',    'Paketin ilk 2 baytını ters sırayla gönderir'),
-    @('tlsrec',      'tlsrec',      'Site adını iki TLS kaydına böler'),
     @('recfrag',     'recfrag',     'Site adını çok küçük parçalara böler'),
     @('multi',       'multi',       'Site adını çok sayıda TLS kaydına böler'),
     @('frag',        'frag',        'En yavaşı, son çare')
