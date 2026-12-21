@@ -1,5 +1,12 @@
 # Değişiklik Günlüğü
 
+## [macOS 2.4.0-beta.1] - 2026-12-21
+
+- Apple Silicon ve Intel için ayrı DMG paketleri, SwiftUI arayüzü ve menü çubuğu eklendi.
+- Discord ve Roblox seçimi, 19 bağlantı yöntemi, HTTPS testi ve Discord tanı özeti eklendi.
+- Oturum açılışında uygulamayı açma, sürüm kontrolü ve yönlendirme temizleme seçenekleri eklendi.
+- Paylaşılan Linux ve macOS motoru ilk TLS yanıtında hata uyarısını başarılı bağlantı saymıyor.
+
 ## [2.3.4] - 2026-12-21
 
 - Windows otomatik modunda Discord güncellemesi sırasında TLS kesilirse proxy, DNS yanıtında varsa ikinci adresi aynı yöntemle dener. Son çalışan adresi önceliklendirir.

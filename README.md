@@ -27,8 +27,15 @@
 
 ---
 
-**EMYDPI**, Türkiye'deki **Discord** ve **Roblox** engellerini aşmak için geliştirilmiş, sıfır dış bağımlılıklı ve tamamen açık kaynaklı bir Windows aracıdır.
-Sadece seçtiğin servislerin trafiğine dokunur; kurulumda sistem DNS ayarı da değişebilir.
+**EMYDPI**, Discord ve Roblox için açık kaynaklı bir bağlantı aracıdır. Windows, [Fedora / Linux](linux/README.md) ve [macOS](macos/README.md) sürümleri bulunur.
+
+### macOS 13+ · İlk beta
+
+[Apple Silicon indir](https://github.com/yigitislamoglu/EMYDPI/releases/download/macos-2.4.0-beta.1/EMYDPI-macOS-arm64.dmg) · [Intel indir](https://github.com/yigitislamoglu/EMYDPI/releases/download/macos-2.4.0-beta.1/EMYDPI-macOS-x86_64.dmg) · [Kurulum ve kaldırma](macos/README.md)
+
+Mac sürümünde menü çubuğu, otomatik yöntem seçimi, Discord tanısı ve GitHub güncelleme kontrolü bulunur. Apple Developer ID imzası ve noter onayı yoktur. Gatekeeper açılışı engelleyebilir.
+
+## Windows özellikleri
 
 | | |
 |---|---|
@@ -40,7 +47,7 @@ Sadece seçtiğin servislerin trafiğine dokunur; kurulumda sistem DNS ayarı da
 | 🔒 **VPN değil, ping artmaz** | Trafik başka bir sunucuya gitmez; doğrudan Discord ve Roblox'a bağlanırsın. |
 | ⚡ **Kur ve unut** | Bilgisayar açıldığında arka planda, pencere açmadan kendiliğinden başlar. |
 
-## 🚀 Kurulum
+## 🚀 Windows kurulumu
 
 > [!CAUTION]
 > **Önce diğer DPI araçlarını tamamen kaldır!** GoodbyeDPI, zapret, SplitWire, DPIscord, SpoofDPI, ByeDPI, GreenTunnel,
