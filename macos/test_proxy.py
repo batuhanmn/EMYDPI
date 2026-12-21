@@ -1,5 +1,7 @@
 """Loopback only. Runs on disposable macOS CI runners without modifying system DNS."""
 from pathlib import Path
+import os
+import shlex
 import socket
 import ssl
 import subprocess
@@ -23,12 +25,16 @@ class ProxyTest(unittest.TestCase):
             server_tls.load_cert_chain(cert, key)
             client_tls = ssl.create_default_context(cafile=cert)
             server_tls.set_servername_callback(lambda conn, name, context: None if name == "updates.discord.com" else 112)
-            with socket.socket() as origin, socket.socket() as front:
+            def bind_only(action, services, endpoint):
+                command = shlex.split(engine.port_command(endpoint))
+                if os.environ.get("GITHUB_ACTIONS") == "true":
+                    command = ["sudo", "-n"] + command
+                subprocess.run(command, check=True)
+
+            with patch.object(engine, "authorize", bind_only), socket.socket() as origin, engine.listener([]) as front:
                 origin.bind(("127.0.0.1", 0))
                 origin.listen()
                 origin.settimeout(8)
-                front.bind(("127.0.0.1", 443))
-                front.listen()
                 front.settimeout(8)
 
                 def echo():

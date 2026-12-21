@@ -12,6 +12,7 @@ import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -23,18 +24,47 @@ HERE = Path(__file__).resolve().parent
 TARGETS = {"Discord": "updates.discord.com", "Roblox": "www.roblox.com"}
 
 
-def authorize(action, services):
+def port_command(endpoint):
+    # Hand over only the bound loopback listener. No application code runs in Ruby.
+    return shlex.join(["/usr/bin/env", "-i", "PATH=/usr/bin:/bin", "/usr/bin/ruby",
+                       "--disable-gems", "-rsocket", "-e",
+                       's = TCPServer.new("127.0.0.1", 443); UNIXSocket.open(ARGV.fetch(0)) { |u| u.send_io(s) }',
+                       endpoint])
+
+
+def listener(services):
+    with tempfile.TemporaryDirectory(dir="/private/tmp") as folder, socket.socket(socket.AF_UNIX) as channel:
+        endpoint = folder + "/listener"
+        channel.bind(endpoint)
+        channel.listen(1)
+        channel.settimeout(5)
+        authorize("start", services, endpoint)
+        with channel.accept()[0] as peer:
+            peer.settimeout(5)
+            _, descriptors, _, _ = socket.recv_fds(peer, 1, 1)
+            if not descriptors:
+                raise OSError("443 portu alınamadı.")
+            server = socket.socket(fileno=descriptors[0])
+            if server.getsockname() != ("127.0.0.1", 443):
+                server.close()
+                raise OSError("Yerel port doğrulanamadı.")
+            return server
+
+
+def authorize(action, services, endpoint=None):
     # The shell receives literal script text and validated arguments, never a user-writable script path.
     names = [host for service in services for host in core.SERVICE_DOMAINS[service]]
     if any(not re.fullmatch(r"[a-z0-9.-]+", host) for host in names):
         raise ValueError("Geçersiz alan adı")
     script = (HERE / "hosts.sh").read_text()
     command = shlex.join(["/bin/sh", "-c", script, "emydpi", action, str(os.getpid()), *names])
+    if endpoint:
+        command = port_command(endpoint) + " && " + command
     result = subprocess.run(["/usr/bin/osascript", "-", command],
         input="on run argv\n do shell script (item 1 of argv) with administrator privileges\nend run\n",
         capture_output=True, text=True)
     if result.returncode:
-        raise RuntimeError("Yönetici izni verilmedi veya hosts güncellenemedi.")
+        raise RuntimeError("Yönetici iznini, sistem Ruby kurulumunu ve 443 portunun boş olduğunu kontrol et.")
 
 
 def serve(services, mode, parent):
@@ -44,12 +74,8 @@ def serve(services, mode, parent):
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     core.load_learned()
     core.load_dns_cache(allowed)
-    with socket.socket() as server:
-        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        server.bind(("127.0.0.1", 443))
-        server.listen(128)
+    with listener(services) as server:
         server.settimeout(0.5)
-        authorize("start", services)
         print("READY", flush=True)
         core.log("[+] macOS · " + ", ".join(services) + " · " + mode)
         while not stop.is_set():
