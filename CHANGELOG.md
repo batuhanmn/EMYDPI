@@ -1,5 +1,12 @@
 # Değişiklik Günlüğü
 
+## [2.3.2] - 2026-12-21
+
+### Düzeltilenler
+- Windows masaüstü güncelleyicisinin "updates.discord.com" ve "*.dl2.discordapp.net" uçları için TLS/HTTP doğrulamasına dayalı ayrı yöntem sıralaması eklendi.
+- Geçici bağlantı hatalarının yöntemleri kalıcı olarak devre dışı bırakması önlendi. Ağ değişince güncelleme profilleri temizlenir.
+- İkinci doğrulamayı geçemeyen yöntem artık başarılı kabul edilmiyor.
+
 ## [2.3.1] - 2026-12-21
 
 ### Yeni
@@ -176,6 +183,7 @@
 - Tek menülü `.bat`: kur, kaldır, başlat, durdur, log.
 - Antivirüs `hosts` dosyasını koruyorsa anlaşılır hata mesajı verir; `hosts` zaten doğruysa dosyaya dokunmaz.
 
+[2.3.2]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.3.2
 [2.3.1]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.3.1
 [2.3.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.3.0
 [2.2.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.2.0
