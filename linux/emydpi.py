@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# EMYDPI v2.1.0 (Linux / Fedora) - Discord ve Roblox için yerel DPI/DNS atlatma
+# EMYDPI v2.1.0 (Linux / Fedora) - Discord ve Roblox iÃ§in yerel DPI/DNS atlatma
 # https://github.com/yigitislamoglu/EMYDPI  (MIT)
-# Harici bağımlılık yok: yalnızca Python 3 standart kütüphanesi.
+# Harici baÄŸÄ±mlÄ±lÄ±k yok: yalnÄ±zca Python 3 standart kÃ¼tÃ¼phanesi.
 
 import argparse
 import base64
@@ -83,7 +83,7 @@ RESOLVERS = [
 
 DISCORD_FALLBACK = ["162.159.135.232", "162.159.136.232", "162.159.137.232", "162.159.138.232"]
 
-# Linux'ta root/CAP_NET_RAW olmadan da tüm kullanıcı alanı stratejileri çalışır
+# Linux'ta root/CAP_NET_RAW olmadan da tÃ¼m kullanÄ±cÄ± alanÄ± stratejileri Ã§alÄ±ÅŸÄ±r
 STRATEGIES = [
     "splitsni", "split2", "tlsrec", "tlsrecmid", "tlsrec2",
     "oob2", "oob", "oobmid", "oobdis", "disoob", "disoobsni", "splitdis", "oobtls",
@@ -182,12 +182,12 @@ def skip_dns_name(buf, pos):
 
 def parse_dns_answer(msg, want_type=1):
     if len(msg) < 12 or (msg[2] & 0x80) == 0:
-        raise ValueError("Geçersiz DNS cevabı")
+        raise ValueError("GeÃ§ersiz DNS cevabÄ±")
     rcode = msg[3] & 0x0F
     if rcode == 3:
         return [], 60
     if rcode != 0:
-        raise OSError(f"DNS hatası: {rcode}")
+        raise OSError(f"DNS hatasÄ±: {rcode}")
     qd = struct.unpack("!H", msg[4:6])[0]
     an = struct.unpack("!H", msg[6:8])[0]
     pos = 12
@@ -482,11 +482,11 @@ def probe_strategy(host, ip, strategy, timeout=3.0):
     try:
         sock.connect((ip, 443))
         ctx = ssl.create_default_context()
-        # Gerçek TLS el sıkışması yerine ClientHello + ServerHello zamanlaması + sertifika doğrulaması:
-        # Standart Python ssl.wrap_socket ClientHello'yu parçalamaz; bu yüzden proxy ile aynı
-        # yöntemle ClientHello'yu parçalayıp ServerHello (0x16) cevabını ölçeriz, ardından
-        # servis aşamasında tam TLS doğrulaması yaparız.
-        # Basit minimal TLS 1.2/1.3 ClientHello oluştur:
+        # GerÃ§ek TLS el sÄ±kÄ±ÅŸmasÄ± yerine ClientHello + ServerHello zamanlamasÄ± + sertifika doÄŸrulamasÄ±:
+        # Standart Python ssl.wrap_socket ClientHello'yu parÃ§alamaz; bu yÃ¼zden proxy ile aynÄ±
+        # yÃ¶ntemle ClientHello'yu parÃ§alayÄ±p ServerHello (0x16) cevabÄ±nÄ± Ã¶lÃ§eriz, ardÄ±ndan
+        # servis aÅŸamasÄ±nda tam TLS doÄŸrulamasÄ± yaparÄ±z.
+        # Basit minimal TLS 1.2/1.3 ClientHello oluÅŸtur:
         hello_body = build_minimal_client_hello(host)
         hdr = b"\x16\x03\x01" + struct.pack("!H", len(hello_body))
         _, noff, nlen = parse_sni(hello_body)
@@ -596,7 +596,7 @@ def handle_client(client_sock, allowed_suffixes, mode):
                 rsock.connect((ip, 443))
                 send_client_hello(rsock, hdr, body, noff, nlen, strat)
                 first_reply = rsock.recv(16384)
-                if not first_reply:
+                if not first_reply or first_reply[0] != 0x16:
                     rsock.close()
                     continue
                 connected_sock = rsock
@@ -609,7 +609,6 @@ def handle_client(client_sock, allowed_suffixes, mode):
                     elif s_idx != LEARNED_IDX:
                         LEARNED_IDX = s_idx
                         save_learned(s_idx)
-                send_all(client_sock, first_reply)
                 break
             except Exception:
                 rsock.close()
@@ -618,8 +617,13 @@ def handle_client(client_sock, allowed_suffixes, mode):
                     FAIL_STREAK[s_idx] = FAIL_STREAK.get(s_idx, 0) + 1
 
         if not connected_sock:
+            if sys.platform == "darwin" and (host == "updates.discord.com" or host.endswith(".dl2.discordapp.net")):
+                log(f"[!] {host} başarısız")
             return
         remote = connected_sock
+        send_all(client_sock, first_reply)
+        if sys.platform == "darwin" and (host == "updates.discord.com" or host.endswith(".dl2.discordapp.net")):
+            log(f"[+] {host} bağlandı · {strat}")
         client_sock.settimeout(None)
         remote.settimeout(None)
         t1 = threading.Thread(target=relay_pipe, args=(client_sock, remote), daemon=True)
@@ -659,7 +663,7 @@ def save_learned(idx):
     try:
         with open(state_path(), "w", encoding="utf-8") as f:
             f.write(STATE_VERSION + STRATEGIES[idx])
-        log(f"[i] Bu hatta işe yarayan yöntem kaydedildi: {STRATEGIES[idx]}")
+        log(f"[i] Bu hatta iÅŸe yarayan yÃ¶ntem kaydedildi: {STRATEGIES[idx]}")
     except OSError:
         pass
 
@@ -672,7 +676,7 @@ def run_proxy(port=443, mode="auto", services=("Discord", "Roblox")):
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     srv.bind(("127.0.0.1", port))
     srv.listen(128)
-    log(f"[+] EMYDPI {VERSION} (Linux) başladı · yöntem: {mode} (son: {STRATEGIES[LEARNED_IDX]})")
+    log(f"[+] EMYDPI {VERSION} (Linux) baÅŸladÄ± Â· yÃ¶ntem: {mode} (son: {STRATEGIES[LEARNED_IDX]})")
 
     stop_ev = threading.Event()
     if threading.current_thread() is threading.main_thread():
@@ -693,7 +697,7 @@ def run_proxy(port=443, mode="auto", services=("Discord", "Roblox")):
 
 
 def diagnose(services=("Discord", "Roblox")):
-    print("# İnternet ve DNS")
+    print("# Ä°nternet ve DNS")
     dns_ok = 0
     best_ip = None
     for name, _ in RESOLVERS:
@@ -708,33 +712,33 @@ def diagnose(services=("Discord", "Roblox")):
                 if not best_ip:
                     best_ip = ips[0]
             else:
-                print(f"[-] {name}: boş cevap")
+                print(f"[-] {name}: boÅŸ cevap")
         except Exception as e:
             print(f"[-] {name}: {e}")
 
     if not best_ip:
-        print("[!] Hiçbir DNS sunucusuna ulaşılamadı.")
+        print("[!] HiÃ§bir DNS sunucusuna ulaÅŸÄ±lamadÄ±.")
         return 5
 
-    print("# Yöntemler")
+    print("# YÃ¶ntemler")
     times = probe_all("discord.com", best_ip)
     best_idx = -1
     best_ms = 10**9
     for i, strat in enumerate(STRATEGIES):
         if times[i] >= 0:
-            print(f"[+] {strat}: çalışıyor · {times[i]} ms")
+            print(f"[+] {strat}: Ã§alÄ±ÅŸÄ±yor Â· {times[i]} ms")
             if times[i] < best_ms:
                 best_ms = times[i]
                 best_idx = i
         else:
-            print(f"[i] {strat}: geçemedi")
+            print(f"[i] {strat}: geÃ§emedi")
 
     if best_idx < 0:
-        print("[!] Hiçbir yöntem bu hatta geçemedi.")
+        print("[!] HiÃ§bir yÃ¶ntem bu hatta geÃ§emedi.")
         return 6
 
     save_learned(best_idx)
-    print(f"# Sonuç\n[+] Her şey yolunda. Hattına en uygun yöntem: {STRATEGIES[best_idx]} ({best_ms} ms)")
+    print(f"# SonuÃ§\n[+] Her ÅŸey yolunda. HattÄ±na en uygun yÃ¶ntem: {STRATEGIES[best_idx]} ({best_ms} ms)")
     return 0
 
 
@@ -756,7 +760,7 @@ def write_hosts_inplace(text):
 
 def install(services=("Discord", "Roblox"), mode="auto"):
     if os.geteuid() != 0:
-        print("[!] Kurulum için root/sudo yetkisi gerekir.")
+        print("[!] Kurulum iÃ§in root/sudo yetkisi gerekir.")
         return 1
     os.makedirs(INSTALL_DIR, exist_ok=True)
     src_py = os.path.abspath(__file__)
@@ -770,7 +774,7 @@ def install(services=("Discord", "Roblox"), mode="auto"):
     block = "\n".join([BEGIN_MARK] + [f"127.0.0.1\t{d}" for d in domains] + [END_MARK])
     cur = remove_hosts_block(read_hosts())
     write_hosts_inplace(cur + "\n" + block + "\n")
-    print(f"[+] /etc/hosts güncellendi ({', '.join(services)}).")
+    print(f"[+] /etc/hosts gÃ¼ncellendi ({', '.join(services)}).")
 
     svc_arg = ",".join(services)
     unit = f"""[Unit]
@@ -791,20 +795,20 @@ WantedBy=multi-user.target
         f.write(unit)
     subprocess.run(["systemctl", "daemon-reload"], check=True)
     subprocess.run(["systemctl", "enable", "--now", "emydpi.service"], check=True)
-    print("[+] systemd servisi (emydpi.service) kuruldu ve başlatıldı.")
+    print("[+] systemd servisi (emydpi.service) kuruldu ve baÅŸlatÄ±ldÄ±.")
     return 0
 
 
 def uninstall():
     if os.geteuid() != 0:
-        print("[!] Kaldırma için root/sudo yetkisi gerekir.")
+        print("[!] KaldÄ±rma iÃ§in root/sudo yetkisi gerekir.")
         return 1
     subprocess.run(["systemctl", "disable", "--now", "emydpi.service"], check=False)
     if os.path.exists(SERVICE_PATH):
         os.remove(SERVICE_PATH)
         subprocess.run(["systemctl", "daemon-reload"], check=False)
     write_hosts_inplace(remove_hosts_block(read_hosts()))
-    print("[+] EMYDPI kaldırıldı.")
+    print("[+] EMYDPI kaldÄ±rÄ±ldÄ±.")
     return 0
 
 
@@ -816,7 +820,7 @@ def status():
     print(f"EMYDPI {VERSION} (Linux)")
     print(f"  /etc/hosts : {'aktif' if hosts_on else 'yok'}")
     print(f"  Servis     : {svc_state}")
-    print(f"  Son yöntem : {STRATEGIES[LEARNED_IDX]}")
+    print(f"  Son yÃ¶ntem : {STRATEGIES[LEARNED_IDX]}")
     return 0
 
 
@@ -845,7 +849,7 @@ def main():
         if os.path.exists(log_path()):
             print("".join(open(log_path(), "r", encoding="utf-8", errors="ignore").readlines()[-40:]))
         else:
-            print("[i] Henüz kayıt yok.")
+            print("[i] HenÃ¼z kayÄ±t yok.")
     elif args.action == "run":
         run_proxy(args.port, args.mode, svcs)
 
