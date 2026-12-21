@@ -1,5 +1,14 @@
 # Değişiklik Günlüğü
 
+## [2.1.1] - 2026-12-21
+
+### Yeni
+- 📡 **`split2` ve `splitsni` yöntemleri (toplam 21 yöntem):** Vodafone Net (`AS8386` / `AS15924`) için `zapret --dpi-desync=multisplit` karşılığı olan `split2` (2. bayttan TCP bölme) ve `splitsni` (2. bayt + SNI ortasından 3 TCP parçası) eklendi (Linux sürümüne de eklendi).
+
+### Düzeltilenler
+- **Bağlantı sonrası DPI kesintisi tespiti:** `ServerHello` (`0x16`) geldikten hemen sonra DPI bağlantıyı keserse (`Discord Update Failed` döngüsü), proxy artık o yönteme takılı kalmayıp `FailStreak` artırır ve sonraki bağlantıda sıradaki yöntemi dener.
+- **`Tune()` yedek IP denemesi:** Açılışta ilk IP'de tüm yöntemler başarısız olursa varsa ikinci IP üzerinden tekrar dener.
+
 ## [2.1.0] - 2026-12-21
 
 ### Yeni
@@ -117,6 +126,7 @@
 - Tek menülü `.bat`: kur, kaldır, başlat, durdur, log.
 - Antivirüs `hosts` dosyasını koruyorsa anlaşılır hata mesajı verir; `hosts` zaten doğruysa dosyaya dokunmaz.
 
+[2.1.1]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.1.1
 [2.1.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.1.0
 [2.0.1]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.0.1
 [2.0.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.0.0

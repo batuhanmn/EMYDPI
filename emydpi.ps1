@@ -1,4 +1,4 @@
-﻿# EMYDPI v2.1.0 - Discord ve Roblox için yerel DPI/DNS atlatma
+﻿# EMYDPI v2.1.1 - Discord ve Roblox için yerel DPI/DNS atlatma
 # https://github.com/yigitislamoglu/EMYDPI  (MIT)
 # 1) hosts     : seçilen servislerin alan adları -> 127.0.0.1
 # 2) DNS kuralı: sadece bu servislerin DNS sorguları EMYDPI'ye gelir, cevap şifreli DNS'ten (önce Cloudflare) verilir
@@ -9,7 +9,7 @@ param(
     [ValidateSet('install', 'uninstall', 'start', 'stop', 'status', 'statusjson', 'test', 'log')]
     [string]$Action = 'status',
     # auto: hattına uyan yöntemi kendisi bulur. Diğerleri tek yöntemi zorlar.
-    [ValidateSet('auto', 'oob2', 'oob', 'disordersni', 'disordertls', 'disorder', 'fake', 'fake4', 'fake6', 'fake7', 'fake3', 'fake8', 'mix', 'mix4', 'mix6', 'mix7', 'tlsrec', 'recfrag', 'multi', 'frag')]
+    [ValidateSet('auto', 'oob2', 'oob', 'split2', 'splitsni', 'disordersni', 'disordertls', 'disorder', 'fake', 'fake4', 'fake6', 'fake7', 'fake3', 'fake8', 'mix', 'mix4', 'mix6', 'mix7', 'tlsrec', 'recfrag', 'multi', 'frag')]
     [string]$Mode = 'auto',
     # Virgülle ayrılmış: Discord,Roblox. Boş bırakılırsa mevcut kurulum (yoksa hepsi) kullanılır.
     [string]$Services = '',

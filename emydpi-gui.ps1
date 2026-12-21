@@ -3,7 +3,7 @@
 param([switch]$NoElevate)
 
 $ErrorActionPreference = 'Stop'
-$Version = '2.1.0'
+$Version = '2.1.1'
 $Dir     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Main    = Join-Path $Dir 'emydpi.ps1'
 $LogFile = Join-Path $Dir 'emydpi.log'
@@ -543,6 +543,8 @@ $Modes = @(
     @('auto',        'Otomatik (önerilen)', 'Hattına uyan yöntemi kendisi bulur, operatör değişince yeniden ayarlar'),
     @('oob2',        'oob2',        'En hızlısı. Çoğu hatta ve Kaspersky ile çalışır'),
     @('oob',         'oob',         'oob2''nin başka bir çeşidi'),
+    @('split2',      'split2',      'İlk 2 baytı ayrı TCP parçasıyla gönderir (Vodafone için)'),
+    @('splitsni',    'splitsni',    '2. bayt ve alan adının ortasından 3 TCP parçasına böler'),
     @('disordersni', 'disordersni', 'Alan adının ortasından ters sırayla gönderir (Vodafone için)'),
     @('disordertls', 'disordertls', 'İki TLS kaydına bölüp ters sırayla gönderir (Vodafone için)'),
     @('disorder',    'disorder',    'Paketin başını ters sırayla gönderir'),

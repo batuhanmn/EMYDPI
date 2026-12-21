@@ -21,8 +21,8 @@ import threading
 import time
 import urllib.request
 
-VERSION = "2.1.0"
-STATE_VERSION = "v6:"
+VERSION = "2.1.1"
+STATE_VERSION = "v7:"
 
 BEGIN_MARK = "# >>> EMYDPI BASLANGIC (otomatik - elle duzenlemeyin)"
 END_MARK = "# <<< EMYDPI BITIS"
@@ -83,7 +83,7 @@ DISCORD_FALLBACK = ["162.159.135.232", "162.159.136.232", "162.159.137.232", "16
 
 # Linux'ta root/CAP_NET_RAW olmadan da tüm kullanıcı alanı stratejileri çalışır
 STRATEGIES = [
-    "oob2", "oob", "disordersni", "disordertls", "disorder",
+    "oob2", "oob", "split2", "splitsni", "disordersni", "disordertls", "disorder",
     "tlsrec", "recfrag", "multi", "frag",
 ]
 
@@ -377,6 +377,16 @@ def send_client_hello(sock, hdr, body, name_off, name_len, strategy):
     elif strategy == "disordertls":
         send_lost(sock, tls_record(hdr, body[:split_at]))
         send_all(sock, tls_record(hdr, body[split_at:]))
+    elif strategy == "split2":
+        send_all(sock, all_pkt[:2])
+        time.sleep(0.005)
+        send_all(sock, all_pkt[2:])
+    elif strategy == "splitsni":
+        send_all(sock, all_pkt[:2])
+        time.sleep(0.004)
+        send_all(sock, all_pkt[2:5 + split_at])
+        time.sleep(0.004)
+        send_all(sock, all_pkt[5 + split_at:])
     elif strategy == "tlsrec":
         send_all(sock, tls_record(hdr, body[:split_at]))
         send_all(sock, tls_record(hdr, body[split_at:]))

@@ -26,7 +26,7 @@ using System.Threading;
 
 public static class EmyProxy
 {
-    public const string Version = "2.1.0";
+    public const string Version = "2.1.1";
 
     static readonly object LogLock = new object();
     static string LogPath, StatePath, DnsPath;
@@ -44,14 +44,16 @@ public static class EmyProxy
     // tlsrec      : ClientHello alan adının 1. harfinden iki TLS kaydına bölünür.
     // recfrag     : tlsrec + alan adı bitene kadar 1 baytlık TCP parçaları.
     // multi       : alan adı 3 baytlık çok sayıda TLS kaydına bölünür.
+    // split2      : paketin ilk 2 baytı ayrı TCP parçası olarak gönderilir (Vodafone/zapret multisplit).
+    // splitsni    : paket 2. bayt ve alan adının ortasından 3 TCP parçasına bölünür.
     // frag        : alan adı bitene kadar 1 baytlık TCP parçaları.
     static readonly string[] Strategies = {
-        "oob2", "oob", "disordersni", "disordertls", "disorder",
+        "oob2", "oob", "split2", "splitsni", "disordersni", "disordertls", "disorder",
         "fake", "fake4", "fake6", "fake7", "fake3", "fake8",
         "mix", "mix4", "mix6", "mix7",
         "tlsrec", "recfrag", "multi", "frag"
     };
-    const string StateVersion = "v6:";
+    const string StateVersion = "v7:";
     const int ConnectTimeoutMs = 3000;
     const int ReplyTimeoutMs = 3000;
 
@@ -777,6 +779,18 @@ public static class EmyProxy
                     for (int k = two.Length - 3; k < two.Length; k++) { Send(ss, two, k, 1); Thread.Sleep(2); }
                     break;
                 }
+            case "split2":
+                Send(ss, all, 0, 2);
+                Thread.Sleep(5);
+                Send(ss, all, 2, all.Length - 2);
+                break;
+            case "splitsni":
+                Send(ss, all, 0, 2);
+                Thread.Sleep(4);
+                Send(ss, all, 2, 5 + a - 2);
+                Thread.Sleep(4);
+                Send(ss, all, 5 + a, all.Length - (5 + a));
+                break;
             case "tlsrec":
                 Send(ss, Record(hdr, body, 0, a), 0, 5 + a);
                 Thread.Sleep(5);
@@ -1000,6 +1014,11 @@ public static class EmyProxy
             Log("[i] " + Strategies[Learned] + " yöntemi bu hatta geçemedi. Tüm yöntemler deneniyor...");
             int[] ms = ProbeAll(host, ip, Strategies);
             int best = PickBest(ms, host, ip);
+            if (best < 0 && ips.Length > 1)
+            {
+                ms = ProbeAll(host, ips[1], Strategies);
+                best = PickBest(ms, host, ips[1]);
+            }
             lastTune = DateTime.Now;
             if (best >= 0) { SaveLearned(best); Log("[+] Bağlantı hazır · yöntem: " + Strategies[best] + " · " + ms[best] + " ms"); }
             else LogOnce("tunefail", 60, "[!] Hiçbir yöntem bu hatta geçemedi. Arayüzden \"Bağlantıyı test et\" ile rapor alıp bize gönder.");
@@ -1126,22 +1145,32 @@ public static class EmyProxy
             Thread up = new Thread(delegate () { Pump(cs, ss, srvSock, cliSock); }, 256 * 1024);
             up.IsBackground = true;
             up.Start();
-            Pump(ss, cs, cliSock, srvSock);
+            long downBytes = Pump(ss, cs, cliSock, srvSock);
             up.Join(2000);
+            if (Mode == "auto" && downBytes <= 0 && sw.ElapsedMilliseconds < 2000)
+            {
+                lock (HostLearned)
+                {
+                    if (HostLearned.ContainsKey(host) && HostLearned[host] == used) HostLearned.Remove(host);
+                    FailStreak[used]++;
+                }
+                LogOnce("rst" + host + used, 30, "[!] " + svc + ": " + host + " bağlantı sonrası kesildi (" + Strategies[used] + "), sıradaki yöntem denenecek.");
+            }
         }
         catch { }
         try { client.Close(); } catch { }
         try { if (server != null) server.Close(); } catch { }
     }
 
-    static void Pump(Stream from, Stream to, Socket toSock, Socket fromSock)
+    static long Pump(Stream from, Stream to, Socket toSock, Socket fromSock)
     {
         byte[] buf = new byte[64 * 1024];
+        long total = 0;
         bool clean = false;
         try
         {
             int n;
-            while ((n = from.Read(buf, 0, buf.Length)) > 0) to.Write(buf, 0, n);
+            while ((n = from.Read(buf, 0, buf.Length)) > 0) { to.Write(buf, 0, n); total += n; }
             clean = true;
         }
         catch { }
@@ -1154,6 +1183,7 @@ public static class EmyProxy
             try { toSock.Close(); } catch { }
             try { fromSock.Close(); } catch { }
         }
+        return total;
     }
 
     // ================= bağlantı testi (rapor) =================
