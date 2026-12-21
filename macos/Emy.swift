@@ -47,7 +47,7 @@ final class Controller: ObservableObject {
         let pipe = Pipe()
         p.standardOutput = pipe
         if action != "modes" { report = "" }
-        notice = action == "test" ? "DNS ve HTTPS baÄŸlantÄ±larÄ± deneniyorâ€¦" : ""
+        notice = action == "test" ? "DNS ve HTTPS bağlantıları deneniyor…" : ""
         do { try p.run() } catch {
             busy = false
             notice = error.localizedDescription
@@ -63,9 +63,9 @@ final class Controller: ObservableObject {
                     self.modes = text.split(separator: "\n").map(String.init)
                     if !self.modes.contains(self.mode) { self.mode = "auto" }
                 } else if action == "clean" && p.terminationStatus == 0 {
-                    self.notice = "EMYDPI yÃ¶nlendirmeleri kaldÄ±rÄ±ldÄ±."
+                    self.notice = "EMYDPI yönlendirmeleri kaldırıldı."
                 } else {
-                    self.report = text.isEmpty ? "Motor Ã§alÄ±ÅŸtÄ±rÄ±lamadÄ±." : text
+                    self.report = text.isEmpty ? "Motor çalıştırılamadı." : text
                 }
             }
         }
@@ -75,14 +75,14 @@ final class Controller: ObservableObject {
         if let p = engine {
             stopping = true
             busy = true
-            notice = "Durduruluyorâ€¦"
+            notice = "Durduruluyor…"
             p.terminate()
             return
         }
         guard !selected.isEmpty else { return }
         busy = true
         stopping = false
-        notice = "YÃ¶nlendirme iÃ§in macOS izni bekleniyorâ€¦"
+        notice = "Yönlendirme için macOS izni bekleniyor…"
         let p = process(["serve", "--parent", String(ProcessInfo.processInfo.processIdentifier)] + arguments)
         let pipe = Pipe()
         p.standardOutput = pipe
@@ -99,7 +99,7 @@ final class Controller: ObservableObject {
                 if message.hasPrefix("READY") {
                     self.running = true
                     self.busy = false
-                    self.notice = "BaÄŸlantÄ± iÃ§in aÃ§Ä±k uygulamalarÄ± yeniden baÅŸlatabilirsin."
+                    self.notice = "Bağlantı için açık uygulamaları yeniden başlatabilirsin."
                 }
             }
             p.waitUntilExit()
@@ -108,7 +108,7 @@ final class Controller: ObservableObject {
                 self.busy = false
                 self.engine = nil
                 self.notice = self.stopping ? "Durduruldu." :
-                    (message.hasPrefix("Hata") ? message : "Motor durdu. Gerekirse yÃ¶nlendirmeleri temizle.")
+                    (message.hasPrefix("Hata") ? message : "Motor durdu. Gerekirse yönlendirmeleri temizle.")
             }
         }
     }
@@ -129,7 +129,7 @@ final class Controller: ObservableObject {
             let assets: [Asset]
             let draft: Bool
         }
-        updateText = "SÃ¼rÃ¼mler kontrol ediliyorâ€¦"
+        updateText = "Sürümler kontrol ediliyor…"
         do {
             let url = URL(string: "https://api.github.com/repos/yigitislamoglu/EMYDPI/releases?per_page=50")!
             let (data, _) = try await URLSession.shared.data(from: url)
@@ -138,15 +138,15 @@ final class Controller: ObservableObject {
                 !$0.draft && $0.assets.contains { $0.name == "EMYDPI-macOS-\(architecture).dmg" }
             }
             guard let release = candidates.first else {
-                updateText = "Bu Mac iÃ§in yayÄ±mlanmÄ±ÅŸ paket bulunamadÄ±."
+                updateText = "Bu Mac için yayımlanmış paket bulunamadı."
                 return
             }
             let latest = String(release.tag_name.drop(while: { !$0.isNumber }))
             if latest.compare(version, options: .numeric) == .orderedDescending {
-                updateText = "Yeni sÃ¼rÃ¼m Â· \(release.tag_name)"
+                updateText = "Yeni sürüm · \(release.tag_name)"
                 updateURL = URL(string: repository + "/releases/tag/")?.appendingPathComponent(release.tag_name)
-            } else { updateText = "SÃ¼rÃ¼m gÃ¼ncel." }
-        } catch { updateText = "GitHub sÃ¼rÃ¼mlerine ulaÅŸÄ±lamadÄ±." }
+            } else { updateText = "Sürüm güncel." }
+        } catch { updateText = "GitHub sürümlerine ulaşılamadı." }
     }
 }
 
@@ -160,19 +160,19 @@ struct Dashboard: View {
                 Image(systemName: "network").font(.largeTitle).foregroundStyle(.teal)
                 VStack(alignment: .leading) {
                     Text("EMYDPI").font(.title2.bold())
-                    Text("macOS Â· \(version)").foregroundStyle(.secondary)
+                    Text("macOS · \(version)").foregroundStyle(.secondary)
                 }
                 Spacer()
                 if model.busy { ProgressView().controlSize(.small) }
-                Label(model.running ? "Ã‡alÄ±ÅŸÄ±yor" : "KapalÄ±", systemImage: "circle.fill")
+                Label(model.running ? "Çalışıyor" : "Kapalı", systemImage: "circle.fill")
                     .foregroundStyle(model.running ? Color.green : .secondary)
-                Button(model.running ? "Durdur" : "BaÅŸlat") { model.toggle() }
+                Button(model.running ? "Durdur" : "Başlat") { model.toggle() }
                     .buttonStyle(.borderedProminent)
                     .disabled(model.busy || model.selected.isEmpty)
             }
             Picker("Sayfa", selection: $tab) {
-                Text("BaÄŸlantÄ±").tag(0)
-                Text("TanÄ± ve gÃ¼nlÃ¼k").tag(1)
+                Text("Bağlantı").tag(0)
+                Text("Tanı ve günlük").tag(1)
                 Text("Ayarlar").tag(2)
             }.pickerStyle(.segmented).labelsHidden()
             if tab == 0 {
@@ -181,20 +181,20 @@ struct Dashboard: View {
                         Toggle("Discord", isOn: $model.discord)
                         Toggle("Roblox", isOn: $model.roblox)
                     }
-                    Picker("YÃ¶ntem", selection: $model.mode) {
+                    Picker("Yöntem", selection: $model.mode) {
                         Text("Otomatik").tag("auto")
                         ForEach(model.modes, id: \.self) { Text($0).tag($0) }
                     }
-                    Text("BaÅŸlatÄ±nca seÃ§ili adresler bu Macâ€™te tÃ¼m kullanÄ±cÄ±lar iÃ§in yerel proxyâ€™ye yÃ¶nlendirilir. macOS yÃ¶netici izni ister. DurdurduÄŸunda yÃ¶nlendirme kaldÄ±rÄ±lÄ±r.")
+                    Text("Başlatınca seçili adresler bu Mac’te tüm kullanıcılar için yerel proxy’ye yönlendirilir. macOS yönetici izni ister. Durdurduğunda yönlendirme kaldırılır.")
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }.formStyle(.grouped).disabled(model.running || model.busy)
             } else if tab == 1 {
                 HStack {
-                    Button("BaÄŸlantÄ± testi") { model.read("test") }.disabled(model.selected.isEmpty)
-                    Button("Discord tanÄ±sÄ±") { model.read("summary") }
-                    Button("GÃ¼nlÃ¼k") {
+                    Button("Bağlantı testi") { model.read("test") }.disabled(model.selected.isEmpty)
+                    Button("Discord tanısı") { model.read("summary") }
+                    Button("Günlük") {
                         let path = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/EMYDPI/emydpi.log")
-                        model.report = (try? String(contentsOf: path, encoding: .utf8).components(separatedBy: "\n").suffix(80).joined(separator: "\n")) ?? "HenÃ¼z kayÄ±t yok."
+                        model.report = (try? String(contentsOf: path, encoding: .utf8).components(separatedBy: "\n").suffix(80).joined(separator: "\n")) ?? "Henüz kayıt yok."
                     }
                     Spacer()
                     Button("Kopyala") {
@@ -203,22 +203,22 @@ struct Dashboard: View {
                     }.disabled(model.report.isEmpty)
                 }.disabled(model.busy)
                 ScrollView {
-                    Text(model.report.isEmpty ? "Discord tanÄ±sÄ± son 5 dakikayÄ± Ã¶zetler. PaylaÅŸmadan Ã¶nce iÃ§eriÄŸi kontrol et." : model.report)
+                    Text(model.report.isEmpty ? "Discord tanısı son 5 dakikayı özetler. Paylaşmadan önce içeriği kontrol et." : model.report)
                         .font(.system(.body, design: .monospaced)).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading).padding()
                 }.background(.background, in: RoundedRectangle(cornerRadius: 10))
             } else {
                 Form {
-                    Toggle("Oturum aÃ§Ä±ldÄ±ÄŸÄ±nda uygulamayÄ± aÃ§", isOn: Binding(get: { model.login }, set: model.setLogin))
-                    Toggle("AÃ§Ä±lÄ±ÅŸta gÃ¼ncellemeleri kontrol et", isOn: $automatic)
+                    Toggle("Oturum açıldığında uygulamayı aç", isOn: Binding(get: { model.login }, set: model.setLogin))
+                    Toggle("Açılışta güncellemeleri kontrol et", isOn: $automatic)
                     HStack {
-                        Button("GÃ¼ncellemeleri denetle") { Task { await model.checkUpdates() } }
-                        if let link = model.updateURL { Link("SÃ¼rÃ¼mÃ¼ aÃ§", destination: link) }
+                        Button("Güncellemeleri denetle") { Task { await model.checkUpdates() } }
+                        if let link = model.updateURL { Link("Sürümü aç", destination: link) }
                     }
                     if !model.updateText.isEmpty { Text(model.updateText) }
-                    Button("Kalan yÃ¶nlendirmeleri temizle") { model.read("clean"); tab = 1 }
+                    Button("Kalan yönlendirmeleri temizle") { model.read("clean"); tab = 1 }
                         .disabled(model.busy || model.running)
-                    Link("GitHubâ€™da sorun bildir", destination: URL(string: repository + "/issues/new/choose")!)
+                    Link("GitHub’da sorun bildir", destination: URL(string: repository + "/issues/new/choose")!)
                 }.formStyle(.grouped)
             }
             Text(model.notice).foregroundStyle(.secondary).lineLimit(2)
@@ -256,12 +256,12 @@ struct MenuActions: View {
     @Environment(\.openWindow) var openWindow
     @ObservedObject var model: Controller
     var body: some View {
-        Button("EMYDPIâ€™yi aÃ§") {
+        Button("EMYDPI’yi aç") {
             openWindow(id: "main")
             NSApp.activate(ignoringOtherApps: true)
         }
-        Button(model.running ? "Durdur" : "BaÅŸlat") { model.toggle() }
+        Button(model.running ? "Durdur" : "Başlat") { model.toggle() }
             .disabled(model.busy || model.selected.isEmpty)
-        Button("Ã‡Ä±k") { NSApp.terminate(nil) }
+        Button("Çık") { NSApp.terminate(nil) }
     }
 }

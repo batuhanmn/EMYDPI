@@ -27,14 +27,14 @@ def authorize(action, services):
     # The shell receives literal script text and validated arguments, never a user-writable script path.
     names = [host for service in services for host in core.SERVICE_DOMAINS[service]]
     if any(not re.fullmatch(r"[a-z0-9.-]+", host) for host in names):
-        raise ValueError("GeÃƒÂ§ersiz alan adÃ„Â±")
+        raise ValueError("Geçersiz alan adı")
     script = (HERE / "hosts.sh").read_text()
     command = shlex.join(["/bin/sh", "-c", script, "emydpi", action, str(os.getpid()), *names])
     result = subprocess.run(["/usr/bin/osascript", "-", command],
         input="on run argv\n do shell script (item 1 of argv) with administrator privileges\nend run\n",
         capture_output=True, text=True)
     if result.returncode:
-        raise RuntimeError("YÃƒÂ¶netici izni verilmedi veya hosts gÃƒÂ¼ncellenemedi.")
+        raise RuntimeError("Yönetici izni verilmedi veya hosts güncellenemedi.")
 
 
 def serve(services, mode, parent):
@@ -51,7 +51,7 @@ def serve(services, mode, parent):
         server.settimeout(0.5)
         authorize("start", services)
         print("READY", flush=True)
-        core.log("[+] macOS Ã‚Â· " + ", ".join(services) + " Ã‚Â· " + mode)
+        core.log("[+] macOS · " + ", ".join(services) + " · " + mode)
         while not stop.is_set():
             try:
                 os.kill(parent, 0)
@@ -106,7 +106,7 @@ def probe(host, ip, strategy):
                 if not data:
                     break
                 incoming.write(data)
-    raise OSError("Eksik TLS yanÃ„Â±tÃ„Â±")
+    raise OSError("Eksik TLS yanıtı")
 
 
 def diagnose(services):
@@ -116,7 +116,7 @@ def diagnose(services):
         print("\n" + host, flush=True)
         ips = core.lookup_doh(host)
         if not ips:
-            print("DNS yanÃ„Â±tÃ„Â± alÃ„Â±namadÃ„Â±.")
+            print("DNS yanıtı alınamadı.")
             continue
         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
             tasks = {pool.submit(probe, host, ips[0], s): s for s in scores}
@@ -125,16 +125,16 @@ def diagnose(services):
                 try:
                     ms = future.result()
                     scores[strategy].append(ms)
-                    print(f"{strategy} Ã‚Â· {ms} ms", flush=True)
+                    print(f"{strategy} · {ms} ms", flush=True)
                 except (OSError, ValueError, IndexError):
-                    print(f"{strategy} Ã‚Â· yanÃ„Â±t alÃ„Â±namadÃ„Â±", flush=True)
+                    print(f"{strategy} · yanıt alınamadı", flush=True)
     common = [s for s in scores if len(scores[s]) == len(services)]
     if not common:
-        print("SeÃƒÂ§ilen servisler iÃƒÂ§in ortak yÃƒÂ¶ntem doÃ„Å¸rulanamadÃ„Â±.")
+        print("Seçilen servisler için ortak yöntem doğrulanamadı.")
         return 6
     best = min(common, key=lambda s: sum(scores[s]))
     core.save_learned(core.STRATEGIES.index(best))
-    print("\nOtomatik mod iÃƒÂ§in kaydedildi Ã‚Â· " + best + "\nEtkin baÃ„Å¸lantÃ„Â±da uygulamak iÃƒÂ§in yeniden baÃ…Å¸lat.")
+    print("\nOtomatik mod için kaydedildi · " + best + "\nEtkin bağlantıda uygulamak için yeniden başlat.")
     return 0
 
 
@@ -172,13 +172,13 @@ def summary():
                     continue
             except (ValueError, KeyError, TypeError, OverflowError):
                 continue
-            for pattern, label in [(r"reset|10054|sÃ„Â±fÃ„Â±rla", "TCP kesintisi"), ("timeout|timed out", "Zaman aÃ…Å¸Ã„Â±mÃ„Â±"),
-                                   ("certificate", "Sertifika"), ("fail|error|baÃ…Å¸arÃ„Â±sÃ„Â±z", "Hata"),
-                                   ("manifest|update", "GÃƒÂ¼ncelleme"), ("baÃ„Å¸landÃ„Â±", "BaÃ„Å¸landÃ„Â±")]:
+            for pattern, label in [(r"reset|10054|sıfırla", "TCP kesintisi"), ("timeout|timed out", "Zaman aşımı"),
+                                   ("certificate", "Sertifika"), ("fail|error|başarısız", "Hata"),
+                                   ("bağlandı", "Bağlandı"), ("manifest|update", "Güncelleme")]:
                 if re.search(pattern, line, re.I):
-                    rows.add(f"{stamp.astimezone():%H:%M:%S} Ã‚Â· {source} Ã‚Â· {label}")
+                    rows.add(f"{stamp.astimezone():%H:%M:%S} · {source} · {label}")
                     break
-    print("\n".join(sorted(rows)[-30:]) or "Son 5 dakikada okunabilen gÃƒÂ¼ncelleme kaydÃ„Â± yok.")
+    print("\n".join(sorted(rows)[-30:]) or "Son 5 dakikada okunabilen güncelleme kaydı yok.")
 
 
 def main():
@@ -209,5 +209,5 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except (OSError, RuntimeError, ValueError) as error:
-        print("Hata Ã‚Â· " + str(error), flush=True)
+        print("Hata · " + str(error), flush=True)
         sys.exit(1)

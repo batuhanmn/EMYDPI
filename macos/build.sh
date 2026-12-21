@@ -8,6 +8,7 @@ out=$(mktemp -d)
 app="$out/disk/EMYDPI.app"
 mkdir -p "$app/Contents/"{Helpers,MacOS,Resources} dist
 PYTHONPATH=linux python3 macos/test_engine.py
+PYTHONPATH=linux python3 macos/test_proxy.py
 mkdir "$out/AppIcon.iconset"
 swift macos/Icon.swift "$out/AppIcon.iconset"
 iconutil -c icns "$out/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
@@ -26,7 +27,7 @@ cat > "$app/Contents/Info.plist" <<EOF
 <key>CFBundleVersion</key><string>2401</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSAppleEventsUsageDescription</key><string>SeÃ§ilen servislerin yerel yÃ¶nlendirmelerini yÃ¶netir.</string>
+<key>NSAppleEventsUsageDescription</key><string>Seçilen servislerin yerel yönlendirmelerini yönetir.</string>
 </dict></plist>
 EOF
 cp LICENSE "$app/Contents/Resources/"
