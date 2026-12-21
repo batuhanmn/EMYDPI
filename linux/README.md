@@ -1,0 +1,33 @@
+# EMYDPI — Fedora ve Linux Kurulumu
+
+Windows sürümündeki aynı sıfır-bağımlılıklı mantıkla çalışır: yalnızca **Python 3 standart kütüphanesi** kullanır, harici paket/sürücü gerektirmez.
+
+## Kurulum (Fedora / Ubuntu / Arch)
+
+```bash
+cd linux
+chmod +x emydpi.sh emydpi.py
+sudo ./emydpi.sh install
+```
+
+Kurulum şunları yapar:
+1. `/opt/emydpi/emydpi.py` dosyasına kopyalar.
+2. `/etc/hosts` içine yalnızca **Discord ve Roblox** alan adlarını ekler (Fedora SELinux `net_conf_t` etiketini koruyarak yerinde yazar).
+3. `emydpi.service` (`systemd`) servisini etkinleştirir ve `127.0.0.1:443` üzerinde başlatır.
+
+## Komutlar
+
+```bash
+./emydpi.sh test        # 9 şifreli DNS + 9 DPI yöntemini hattında dener
+./emydpi.sh status      # Durum ve öğrenilen yöntemi gösterir
+sudo ./emydpi.sh stop   # Durdurur
+sudo ./emydpi.sh start  # Başlatır
+sudo ./emydpi.sh uninstall  # /etc/hosts ve systemd servisini temizler
+```
+
+## Yalnızca Discord veya Yalnızca Roblox
+
+```bash
+sudo python3 emydpi.py install --services Discord
+sudo python3 emydpi.py install --services Roblox
+```

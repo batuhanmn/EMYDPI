@@ -6,6 +6,7 @@
   <a href="https://github.com/yigitislamoglu/EMYDPI/releases/latest"><img src="https://img.shields.io/github/v/release/yigitislamoglu/EMYDPI?style=for-the-badge&color=5865F2&label=s%C3%BCr%C3%BCm" alt="Sürüm"></a>
   <a href="https://github.com/yigitislamoglu/EMYDPI/releases"><img src="https://img.shields.io/github/downloads/yigitislamoglu/EMYDPI/total?style=for-the-badge&color=3BA55D&label=indirme" alt="İndirme"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10 | 11">
+  <a href="linux/README.md"><img src="https://img.shields.io/badge/Fedora%20%7C%20Linux-Python%203-51A2DA?style=for-the-badge&logo=fedora&logoColor=white" alt="Fedora | Linux"></a>
   <a href="#guvenlik"><img src="https://img.shields.io/badge/VirusTotal-Do%C4%9Frulanabilir-3BA55D?style=for-the-badge&logo=virustotal&logoColor=white" alt="VirusTotal"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/yigitislamoglu/EMYDPI?style=for-the-badge&color=8B95FF&label=lisans" alt="Lisans"></a>
   <a href="https://github.com/yigitislamoglu/EMYDPI/stargazers"><img src="https://img.shields.io/github/stars/yigitislamoglu/EMYDPI?style=for-the-badge&color=FEE75C&label=y%C4%B1ld%C4%B1z" alt="Yıldız"></a>
@@ -20,7 +21,7 @@
 
 <p align="center">
   <a href="https://github.com/yigitislamoglu/EMYDPI/releases/latest/download/EMYDPI.zip">
-    <img src="https://img.shields.io/badge/%E2%AC%87%20%C4%B0ND%C4%B0R-EMYDPI.zip%20(v2.0.1)-5865F2?style=for-the-badge" alt="İndir" height="44">
+    <img src="https://img.shields.io/badge/%E2%AC%87%20%C4%B0ND%C4%B0R-EMYDPI.zip%20(v2.1.0)-5865F2?style=for-the-badge" alt="İndir" height="44">
   </a>
 </p>
 
@@ -59,6 +60,18 @@ Sadece seçtiğin servislerin trafiğine dokunur; diğer siteleri, sistem DNS ay
 
 Hepsi bu. Discord kendiliğinden yeniden açılır; Roblox'u da normal şekilde açabilirsin. Durum kartı yeşil
 **"Çalışıyor"** olduğunda pencereyi kapatabilirsin; EMYDPI arka planda çalışmaya devam eder. 🎉
+
+### 🐧 Fedora / Linux Kurulumu
+
+`EMYDPI.zip` içindeki `linux/` klasöründen ek paket kurmadan (yalnızca Python 3 standart kütüphanesi ile) kurulur:
+
+```bash
+cd linux
+chmod +x emydpi.sh emydpi.py
+sudo ./emydpi.sh install
+```
+
+Ayrıntılar ve komutlar için: [linux/README.md](linux/README.md).
 
 <p align="center">
   <img src="assets/gui.png" alt="EMYDPI v2.0.0 Durum ekranı" width="760">
@@ -223,13 +236,15 @@ Get-FileHash .\EMYDPI.zip -Algorithm SHA256
 ```
 
 <!-- SHA256_TABLE_START -->
-| Dosya (v2.0.1) | SHA256 | VirusTotal |
+| Dosya (v2.1.0) | SHA256 | VirusTotal |
 |---|---|---|
-| `EMYDPI.bat` | `02bbc2fc62f6513872f1145fae7a26a7b7a1baf0af5a411f323d441f55e89341` | [Doğrula](https://www.virustotal.com/gui/file/02bbc2fc62f6513872f1145fae7a26a7b7a1baf0af5a411f323d441f55e89341) |
-| `emydpi.ps1` | `6d93d70a00d6c7bf936b6076b6725a610da4ddb23bb9576905d906f7c6954118` | [Doğrula](https://www.virustotal.com/gui/file/6d93d70a00d6c7bf936b6076b6725a610da4ddb23bb9576905d906f7c6954118) |
-| `emydpi-gui.ps1` | `df38ea8a1cb1d36f32ef334043ef6dbfdf20e392771d3b31795a1dc5d4ec00b4` | [Doğrula](https://www.virustotal.com/gui/file/df38ea8a1cb1d36f32ef334043ef6dbfdf20e392771d3b31795a1dc5d4ec00b4) |
+| `EMYDPI.bat` | `e27a1f40d0e9713efe0aa98052b7e68abc76a2fa485e6e798aea35c919c18e1a` | [Doğrula](https://www.virustotal.com/gui/file/e27a1f40d0e9713efe0aa98052b7e68abc76a2fa485e6e798aea35c919c18e1a) |
+| `emydpi.ps1` | `49e4b266ccc63c707b35e69c4fcd628d95b4f77c4f1d37678c9550615a8519d5` | [Doğrula](https://www.virustotal.com/gui/file/49e4b266ccc63c707b35e69c4fcd628d95b4f77c4f1d37678c9550615a8519d5) |
+| `emydpi-gui.ps1` | `df44525378399eacc57ec00dfae7c58cf54b5869a4d0bb0392ea577b6a9f8ffb` | [Doğrula](https://www.virustotal.com/gui/file/df44525378399eacc57ec00dfae7c58cf54b5869a4d0bb0392ea577b6a9f8ffb) |
 | `emydpi-proxy.ps1` | `652ecb23b59a7db7f4f2ccafb41ce10730596d4468c7d79a9810bc4183bb88d4` | [Doğrula](https://www.virustotal.com/gui/file/652ecb23b59a7db7f4f2ccafb41ce10730596d4468c7d79a9810bc4183bb88d4) |
-| `emydpi-proxy.cs` | `e1205e90d4f863fd188e461918e29557cae5ee395ed88d9a12395c10c4d0a891` | [Doğrula](https://www.virustotal.com/gui/file/e1205e90d4f863fd188e461918e29557cae5ee395ed88d9a12395c10c4d0a891) |
+| `emydpi-proxy.cs` | `013bc4366102ccb84456d86b561d29122976067055bc407457455e55adc26ded` | [Doğrula](https://www.virustotal.com/gui/file/013bc4366102ccb84456d86b561d29122976067055bc407457455e55adc26ded) |
+| `linux/emydpi.py` | `7bd768d28f3ecf714e04d52dc6386e6996ef1d0acf8f3f7645c705043f4c9ed2` | [Doğrula](https://www.virustotal.com/gui/file/7bd768d28f3ecf714e04d52dc6386e6996ef1d0acf8f3f7645c705043f4c9ed2) |
+| `linux/emydpi.sh` | `da10283469c433c7cbb77cb156c7878ae34539651a95ce031cb0b5f334baac13` | [Doğrula](https://www.virustotal.com/gui/file/da10283469c433c7cbb77cb156c7878ae34539651a95ce031cb0b5f334baac13) |
 <!-- SHA256_TABLE_END -->
 
 > [!TIP]

@@ -1,5 +1,13 @@
 # Değişiklik Günlüğü
 
+## [2.1.0] - 2026-12-21
+
+### Yeni
+- 🐧 **Fedora ve Linux desteği ([`linux/`](linux/README.md)):** Windows'taki aynı sıfır-bağımlılıklı mantıkla çalışan **Python 3** motoru (`linux/emydpi.py`) ve tek komutluk kurulum betiği (`linux/emydpi.sh`) eklendi.
+  - **Fedora SELinux uyumlu:** `/etc/hosts` dosyasını yerinde güncelleyerek `net_conf_t` etiketini korur.
+  - **`systemd` servisi:** `emydpi.service` olarak arka planda ve sistem açılışında otomatik çalışır.
+  - **9 şifreli DNS (DoH + Quad9 9953) + 9 DPI atlatma yöntemi:** `oob2`, `oob`, `disordersni`, `disordertls`, `disorder`, `tlsrec`, `recfrag`, `multi`, `frag` ve `./emydpi.sh test` bağlantı testi.
+
 ## [2.0.1] - 2026-12-21
 
 ### Yeni
@@ -109,6 +117,7 @@
 - Tek menülü `.bat`: kur, kaldır, başlat, durdur, log.
 - Antivirüs `hosts` dosyasını koruyorsa anlaşılır hata mesajı verir; `hosts` zaten doğruysa dosyaya dokunmaz.
 
+[2.1.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.1.0
 [2.0.1]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.0.1
 [2.0.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v2.0.0
 [1.4.0]: https://github.com/yigitislamoglu/EMYDPI/releases/tag/v1.4.0
