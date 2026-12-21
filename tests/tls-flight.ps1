@@ -71,3 +71,28 @@ public static class TlsFlightTests {
 }
 '@
 [TlsFlightTests]::Run([EmyProxy])
+
+$flags = [Reflection.BindingFlags]'NonPublic, Static'
+$parse = [EmyProxy].GetMethod('ReadClientHello',$flags)
+$pack = [EmyProxy].GetMethod('PackedHello',$flags)
+[byte[]]$hello = 1,0,0,166
+$hello += [byte[]](1..166)
+[byte[]]$header = 22,3,1,0,170
+[byte[]]$packed = $pack.Invoke($null,@($header,$hello,80,19))
+[byte[]]$outputHeader = [byte[]]::new(5)
+$memory = [IO.MemoryStream]::new($packed)
+$actual = $parse.Invoke($null,@($memory,$outputHeader))
+if ([Convert]::ToBase64String($actual) -ne [Convert]::ToBase64String($hello) -or $outputHeader[4] -ne 170) {throw 'changed handshake'}
+'PASS packed records preserve 170-byte ClientHello'
+foreach ($length in 2,9,90,($packed.Length-1)) {
+    $memory = [IO.MemoryStream]::new($packed,0,$length)
+    if ($null -ne $parse.Invoke($null,@($memory,$outputHeader))) {throw 'truncation accepted'}
+}
+'PASS incomplete records rejected'
+$order = [EmyProxy].GetMethod('BuildOrder',$flags)
+foreach ($name in 'updates.discord.com','stable.dl2.discordapp.net','discord.com','www.roblox.com') {
+    $ids = $order.Invoke($null,@($name))
+    $special = $name -in 'updates.discord.com','stable.dl2.discordapp.net'
+    if ($ids.Contains(-2) -ne $special -or $ids.Contains(-3) -ne $special) {throw "bad method scope $name"}
+}
+'PASS only updater hosts use extra methods'

@@ -1,4 +1,4 @@
-﻿# EMYDPI v2.3.4.2 - Discord ve Roblox için yerel DPI/DNS atlatma
+﻿# EMYDPI v2.3.4.3 - Discord ve Roblox için yerel DPI/DNS atlatma
 # https://github.com/yigitislamoglu/EMYDPI  (MIT)
 # 1) hosts     : seçilen servislerin alan adları -> 127.0.0.1
 # 2) DNS kuralı: sadece bu servislerin DNS sorguları EMYDPI'ye gelir, cevap şifreli DNS'ten (önce Cloudflare) verilir
@@ -441,7 +441,7 @@ function Test-DiscordManifest {
         return $false
     }
     foreach ($line in [EmyProxy]::CompareUpdateTls()) { Info $line }
-    Info 'Güncelleme listesi isteği · Windows HTTP · TLS 1.2'
+    Info 'Güncelleme listesi isteği · Windows HTTP · sistem TLS ayarı'
     $app = if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Discord\phoenix\logs\discord-desktop.log')) { 'phoenix' } else { 'app' }
     $arch = if ([Environment]::Is64BitOperatingSystem) { 'x64' } else { 'x86' }
     $request = [Net.HttpWebRequest]::Create("https://updates.discord.com/distributions/$app/manifests/latest?install_id=0&channel=stable&platform=win&arch=$arch")

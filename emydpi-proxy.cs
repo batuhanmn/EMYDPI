@@ -26,7 +26,7 @@ using System.Threading;
 
 public static class EmyProxy
 {
-    public const string Version = "2.3.4.2";
+    public const string Version = "2.3.4.3";
 
     static readonly object LogLock = new object();
     static string LogPath, StatePath, DnsPath;
@@ -120,7 +120,8 @@ public static class EmyProxy
         string dir = Path.GetDirectoryName(logPath);
         StatePath = Path.Combine(dir, "emydpi-strategy.txt");
         DnsPath = Path.Combine(dir, "emydpi-dns.txt");
-        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+        // .NET Framework 4.7+ SystemDefault. DNS ve tanı istekleri için işletim sistemi seçer.
+        ServicePointManager.SecurityProtocol = (SecurityProtocolType)0;
         ServicePointManager.DefaultConnectionLimit = 32;
         ThreadPool.SetMinThreads(32, 32);
         LoadLearned();
@@ -662,6 +663,22 @@ public static class EmyProxy
         s.Ttl = ttl;
     }
 
+    // Güncelleme için yerel seçenekler. Genel yöntem dizinine veya diske yazılmaz.
+    const int NativeUpdate = -2, PackedUpdate = -3;
+    static string MethodName(int id)
+    {
+        return id == NativeUpdate ? "plain" : id == PackedUpdate ? "packed" : Strategies[id];
+    }
+
+    // RFC 5246 §6.2.1 ve RFC 8446 §5.1. ClientHello içeriğine dokunma.
+    // İki TLS kaydını zamanlayıcı beklemeden aynı yazma işleminde ilet.
+    static byte[] PackedHello(byte[] hdr, byte[] body, int nameOff, int nameLen)
+    {
+        int cut = nameOff + Math.Max(1, nameLen / 2);
+        if (cut >= body.Length) return Record(hdr, body, 0, body.Length);
+        return Join(Record(hdr, body, 0, cut), Record(hdr, body, cut, body.Length - cut));
+    }
+
     static void SendHello(Socket ss, string strategy, byte[] hdr, byte[] body, int nameOff, int nameLen)
     {
         int recLen = body.Length;
@@ -672,6 +689,10 @@ public static class EmyProxy
 
         switch (strategy)
         {
+            case "packed":
+                byte[] packed = PackedHello(hdr, body, nameOff, nameLen);
+                Send(ss, packed, 0, packed.Length);
+                break;
             case "plain":
                 Send(ss, all, 0, all.Length);
                 break;
@@ -870,7 +891,12 @@ public static class EmyProxy
 
     static byte[] ReadServerFlight(Socket s)
     {
-        const int timeoutMs = 6000, maxBytes = 256 * 1024;
+        return ReadFlightWithin(s, 6000);
+    }
+
+    static byte[] ReadFlightWithin(Socket s, int timeoutMs)
+    {
+        const int maxBytes = 256 * 1024;
         Stopwatch elapsed = Stopwatch.StartNew();
         int hello = 0, parsed = 0;
         bool changeCipher = false;
@@ -921,14 +947,17 @@ public static class EmyProxy
                                  out Socket server, out byte[] first, out int firstLen, string host)
     {
         first = null; firstLen = 0;
-        server = ConnectWithTimeout(ip, ConnectTimeoutMs);
+        bool automatic = verifyFlight && Mode == "auto" && IsUpdateHost(host);
+        server = ConnectWithTimeout(ip, automatic ? 1500 : ConnectTimeoutMs);
         if (server == null) return TryResult.NoConnect;
+        string phase = "gönderim";
         try
         {
             SendHello(server, strategy, hdr, body, nameOff, nameLen);
             if (verifyFlight)
             {
-                first = ReadServerFlight(server); firstLen = first.Length;
+                phase = "sunucu yanıtı";
+                first = ReadFlightWithin(server, automatic ? 2200 : 6000); firstLen = first.Length;
                 server.ReceiveTimeout = 0;
                 return TryResult.Ok;
             }
@@ -948,7 +977,7 @@ public static class EmyProxy
                 SocketException socketError = e as SocketException;
                 string reason = socketError == null ? e.Message
                     : socketError.SocketErrorCode + " (" + socketError.NativeErrorCode + ")";
-                LogOnce("flight" + host + strategy, 30, "[!] " + host + " TLS denemesi başarısız (" + strategy + ") · " + reason);
+                LogOnce("flight" + host + strategy, 30, "[!] " + host + " TLS denemesi başarısız (" + strategy + ") · " + phase + " · " + reason);
             }
             try { server.Close(); } catch { }
             server = null;
@@ -970,7 +999,7 @@ public static class EmyProxy
                 byte[] hdr = new byte[5]; Array.Copy(b, off, hdr, 0, 5);
                 byte[] body = new byte[n - 5]; Array.Copy(b, off + 5, body, 0, n - 5);
                 int no, nl;
-                if (ParseSni(body, out no, out nl) != null) { SendHello(s, strategy, hdr, body, no, nl); return; }
+                if (((hdr[3] << 8) | hdr[4]) == body.Length && ParseSni(body, out no, out nl) != null) { SendHello(s, strategy, hdr, body, no, nl); return; }
             }
             ns.Write(b, off, n);
         }
@@ -1190,8 +1219,45 @@ public static class EmyProxy
                 }
                 else order.Add(Learned);
             }
+            if (IsUpdateHost(host))
+            {
+                int insertAt = Math.Min(2, order.Count);
+                foreach (int id in new int[] { NativeUpdate, PackedUpdate })
+                    if (!order.Contains(id) && (dead == null || !dead.Contains(id)))
+                        order.Insert(insertAt++, id);
+            }
         }
         return order;
+    }
+
+    // TCP okuma sınırı, TLS kayıt sınırı ve el sıkışma mesajı sınırı farklıdır.
+    // Yalnızca tam bir ClientHello kabul et; eksik/taşan iletileri aktarma.
+    static byte[] ReadClientHello(Stream input, byte[] hdr)
+    {
+        const int limit = 16384;
+        using (MemoryStream hello = new MemoryStream())
+        {
+            for (int record = 0; record < 32; record++)
+            {
+                byte[] h = record == 0 ? hdr : new byte[5];
+                if (!ReadExact(input, h, 0, 5) || h[0] != 22 || h[1] != 3) return null;
+                int n = (h[3] << 8) | h[4];
+                if (n == 0 || n + hello.Length > limit) return null;
+                byte[] part = new byte[n];
+                if (!ReadExact(input, part, 0, n)) return null;
+                hello.Write(part, 0, n);
+                if (hello.Length < 4) continue;
+                byte[] data = hello.GetBuffer();
+                int expected = 4 + (data[1] << 16) + (data[2] << 8) + data[3];
+                if (data[0] != 1 || expected < 40 || expected > limit || hello.Length > expected) return null;
+                if (hello.Length == expected)
+                {
+                    hdr[3] = (byte)(expected >> 8); hdr[4] = (byte)expected;
+                    return hello.ToArray();
+                }
+            }
+        }
+        return null;
     }
 
     // ================= bağlantı =================
@@ -1206,11 +1272,9 @@ public static class EmyProxy
             client.ReceiveTimeout = 10000;
             NetworkStream cs = client.GetStream();
             byte[] hdr = new byte[5];
-            if (!ReadExact(cs, hdr, 0, 5) || hdr[0] != 0x16) { client.Close(); return; }
-            int recLen = (hdr[3] << 8) | hdr[4];
-            if (recLen < 40 || recLen > 16384 + 2048) { client.Close(); return; }
-            byte[] body = new byte[recLen];
-            if (!ReadExact(cs, body, 0, recLen)) { client.Close(); return; }
+            byte[] body = ReadClientHello(cs, hdr);
+            if (body == null) { client.Close(); return; }
+            int recLen = body.Length;
             client.ReceiveTimeout = 0;
 
             int nameOff, nameLen;
@@ -1228,7 +1292,7 @@ public static class EmyProxy
             }
 
             if (IsUpdateHost(host))
-                LogOnce("hello" + host + recLen, 15, "[i] " + host + " · TLS ilk kayıt " + recLen + " bayt · DNS adres sayısı " + ips.Length);
+                LogOnce("hello" + host + recLen, 15, "[i] " + host + " · TLS ClientHello " + recLen + " bayt · DNS adres sayısı " + ips.Length);
             List<int> order = BuildOrder(host);
             bool updateHost = Mode == "auto" && IsUpdateHost(host);
             byte[] first = null; int firstLen = 0;
@@ -1263,9 +1327,18 @@ public static class EmyProxy
                     if (fresh == null || fresh.Length == 0 || string.Join(",", fresh) == string.Join(",", ips)) break;
                     ips = fresh; ipIdx = 0; noConnect = 0; addressAttempts = 0;
                 }
-                if (updateHost && sw.ElapsedMilliseconds > 20000) break;
+                if (updateHost && attempts > 0)
+                {
+                    if (client.Client.Poll(0, SelectMode.SelectRead) && client.Client.Available == 0)
+                    {
+                        LogOnce("gone" + host, 10, "[i] " + host + " · istemci beklemeyi bıraktı · " + sw.ElapsedMilliseconds + " ms");
+                        client.Close();
+                        return;
+                    }
+                    if (sw.ElapsedMilliseconds >= 11000) break;
+                }
                 attempts++;
-                TryResult r = TryStrategy(ips[ipIdx % ips.Length], Strategies[order[k]], hdr, body, nameOff, nameLen, IsUpdateHost(host), out server, out first, out firstLen, host);
+                TryResult r = TryStrategy(ips[ipIdx % ips.Length], MethodName(order[k]), hdr, body, nameOff, nameLen, IsUpdateHost(host), out server, out first, out firstLen, host);
                 if (r == TryResult.Ok) {
                     used = order[k];
                     if (updateHost) LogOnce("winner" + host, 10, "[i] " + host + " · adres " + (ipIdx % ips.Length + 1) + "/" + ips.Length + " · deneme " + attempts);
@@ -1276,7 +1349,8 @@ public static class EmyProxy
                 if (r == TryResult.NoConnect) noConnect++;
                 else noConnect = 0;
                 // Güncellemede ilk yöntemi en fazla beş farklı adreste doğrula.
-                if (updateHost && k == 0 && addressAttempts < Math.Min(5, ips.Length)) continue;
+                if (updateHost && k == 0 && addressAttempts < Math.Min(5, ips.Length)
+                    && sw.ElapsedMilliseconds < 2100) continue;
                 if (r == TryResult.NoConnect) continue;
                 blocked.Add(order[k]);
                 k++;
@@ -1316,7 +1390,7 @@ public static class EmyProxy
                 if (switchGlobal) SaveLearned(used);
             }
 
-            Log("[+] " + svc + ": " + host + " bağlandı · " + Strategies[used] + " · " + sw.ElapsedMilliseconds + " ms");
+            Log("[+] " + svc + ": " + host + " bağlandı · " + MethodName(used) + " · " + sw.ElapsedMilliseconds + " ms");
             server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
             client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
             NetworkStream ss = new NetworkStream(server, true);
@@ -1345,10 +1419,14 @@ public static class EmyProxy
                     }
                     else FailStreak[used]++;
                 }
-                LogOnce("rst" + host + used, 30, "[!] " + svc + ": " + host + " bağlantı sonrası kesildi (" + Strategies[used] + "), sıradaki yöntem denenecek.");
+                LogOnce("rst" + host + used, 30, "[!] " + svc + ": " + host + " bağlantı sonrası kesildi (" + MethodName(used) + "), sıradaki yöntem denenecek.");
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            if (host != null && IsUpdateHost(host))
+                LogOnce("handle" + host, 15, "[!] " + host + " · aktarım kesildi · " + ex.GetType().Name);
+        }
         try { client.Close(); } catch { }
         try { if (server != null) server.Close(); } catch { }
     }

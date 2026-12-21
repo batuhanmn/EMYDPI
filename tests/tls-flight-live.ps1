@@ -162,7 +162,7 @@ try {
     try {
         foreach ($count in 1,4) { [LiveTlsFlight]::CheckRetry([EmyProxy], $cert, $count) }
         foreach ($protocol in [Security.Authentication.SslProtocols]::Tls12, [Security.Authentication.SslProtocols]::Tls13) {
-            foreach ($strategy in 'plain', 'tlsrec', 'tlsrecmid', 'split2') {
+            foreach ($strategy in 'plain', 'packed', 'tlsrec', 'tlsrecmid', 'split2') {
                 [LiveTlsFlight]::Check([EmyProxy], $cert, $protocol, $strategy)
             }
         }

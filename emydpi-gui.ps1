@@ -3,7 +3,7 @@
 param([switch]$NoElevate)
 
 $ErrorActionPreference = 'Stop'
-$Version = '2.3.4.2'
+$Version = '2.3.4.3'
 $Dir     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Main    = Join-Path $Dir 'emydpi.ps1'
 $LogFile = Join-Path $Dir 'emydpi.log'
@@ -752,10 +752,13 @@ function Get-DiscordDiagnostic([DateTimeOffset]$now) {
             'bağlandı' { 'Proxy bağlantısı kuruldu'; break }
             default { if ($entry.L.StartsWith('[!]')) { 'Bağlantı hatası' } }
         }
-        if ($entry.L -match 'TLS ilk kayıt (\d+) bayt · DNS adres sayısı (\d+)') {
-            $detail = "TLS ilk kayıt $($Matches[1]) bayt · DNS adres sayısı $($Matches[2])"
+        if ($entry.L -match 'TLS ClientHello (\d+) bayt · DNS adres sayısı (\d+)') {
+            $detail = "TLS ClientHello $($Matches[1]) bayt · DNS adres sayısı $($Matches[2])"
         } elseif ($detail -and $entry.L -match 'TLS denemesi başarısız \(([a-z0-9]+)\)') {
             $detail += " · $($Matches[1])"
+            if ($entry.L -match '· (gönderim|sunucu yanıtı) ·') { $detail += " · $($Matches[1])" }
+        } elseif ($entry.L -match 'istemci beklemeyi bıraktı · (\d+) ms') {
+            $detail = "İstemci beklemeyi bıraktı · $($Matches[1]) ms"
         }
         if ($detail) { [pscustomobject]@{ Time = $time; Text = "EMYDPI · $hostName · $detail" } }
     })
@@ -965,7 +968,7 @@ $win.Add_ContentRendered({
     if (-not $env:EMYDPI_SNAPSHOT) {
         # GitHub'a sadece "son sürüm kaç?" sorulur, başka veri gönderilmez
         $ps = [powershell]::Create().AddScript({
-            [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]0
             (Invoke-RestMethod 'https://api.github.com/repos/yigitislamoglu/EMYDPI/releases/latest' -TimeoutSec 6 -UserAgent 'EMYDPI').tag_name
         })
         $script:upd = @{ P = $ps; H = $ps.BeginInvoke() }

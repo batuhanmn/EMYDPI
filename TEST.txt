@@ -1,4 +1,4 @@
-﻿EMYDPI 2.3.4.2 - Vodafone ve Linyit Windows denemesi
+﻿EMYDPI 2.3.4.3 - Vodafone ve Linyit Windows denemesi
 
 Önce eski EMYDPI klasörünü sakla. Eski sürüm sistem DNS'ini Cloudflare'e geçirdiyse eski uygulamada Ayarlar üzerinden Otomatik DNS'e dön. Özel DNS ayarını kendin yaptıysan değiştirme. Eski EMYDPI'yi durdur ve kapat. Sorun yaşadığın hat üzerinden normal sitelerin açıldığını kontrol et.
 
