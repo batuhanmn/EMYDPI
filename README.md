@@ -2,6 +2,13 @@
   <img src="assets/banner.svg" alt="EMYDPI · Discord ve Roblox için yerel proxy" width="100%">
 </p>
 
+<p align="center">
+  <a href="https://github.com/yigitislamoglu/EMYDPI/releases/latest"><img src="https://img.shields.io/github/v/release/yigitislamoglu/EMYDPI?style=for-the-badge&color=111111&label=S%C3%BCr%C3%BCm" alt="Son Sürüm"></a>
+  <a href="https://github.com/yigitislamoglu/EMYDPI/releases"><img src="https://img.shields.io/github/downloads/yigitislamoglu/EMYDPI/total?style=for-the-badge&color=111111&label=%C4%B0ndirme" alt="Toplam İndirme"></a>
+  <a href="https://github.com/yigitislamoglu/EMYDPI/stargazers"><img src="https://img.shields.io/github/stars/yigitislamoglu/EMYDPI?style=for-the-badge&color=111111&label=Y%C4%B1ld%C4%B1z" alt="Yıldız"></a>
+  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-111111?style=for-the-badge" alt="Platformlar">
+</p>
+
 **EMYDPI**, Discord ve Roblox için yerel bir bağlantı aracıdır. Seçtiğin servislerin alan adlarını bilgisayarında çalışan bir proxy’ye yönlendirir. Kullanılabilir bağlantı yöntemleri internet sağlayıcısına ve ağ koşullarına göre değişir.
 
 ## İndir
