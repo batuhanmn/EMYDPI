@@ -226,6 +226,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
             </StackPanel>
             <RadioButton x:Name="NavHome" Style="{StaticResource Nav}" Tag="&#xE80F;" Content="Durum" IsChecked="True"/>
             <RadioButton x:Name="NavTest" Style="{StaticResource Nav}" Tag="&#xE9D9;" Content="Bağlantı testi"/>
+            <RadioButton x:Name="NavSites" Style="{StaticResource Nav}" Tag="&#xE774;" Content="Ek siteler"/>
             <RadioButton x:Name="NavLog"  Style="{StaticResource Nav}" Tag="&#xE81C;" Content="Günlük"/>
             <RadioButton x:Name="NavSet"  Style="{StaticResource Nav}" Tag="&#xE713;" Content="Ayarlar"/>
             <RadioButton x:Name="NavHelp" Style="{StaticResource Nav}" Tag="&#xE897;" Content="Yardım"/>
@@ -343,6 +344,28 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
             <Button x:Name="LogFilterBtn" Style="{StaticResource Btn}" Content="Sadece sorunları göster"/>
             <Button x:Name="LogCopyBtn" Style="{StaticResource Btn}" Margin="10,0,0,0" Content="Kopyala"/>
           </StackPanel>
+        </Grid>
+
+        <!-- EK SİTELER -->
+        <Grid x:Name="PageSites" Margin="28,46,28,24" Visibility="Collapsed">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <StackPanel Margin="0,0,0,14">
+            <TextBlock Text="Ek siteler" Style="{StaticResource H1}"/>
+            <TextBlock Style="{StaticResource Sub}" Margin="0,4,0,0" Text="Hazır servislerin dışında yönlendirilecek alan adları. Alt alan adları kendiliğinden kapsanır. Yalnızca alan adına bakan engellerde işe yarar."/>
+          </StackPanel>
+          <Grid Grid.Row="1" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBox x:Name="SiteBox" Height="40" Padding="10,0" VerticalContentAlignment="Center" FontSize="14" MaxLength="300"
+                     Background="{StaticResource Card}" Foreground="{StaticResource Text}" BorderBrush="{StaticResource Line}" CaretBrush="#ECEEF6"
+                     AutomationProperties.Name="Alan adı" ToolTip="Örnek: ornek.com"/>
+            <Button x:Name="SiteAddBtn" Grid.Column="1" Style="{StaticResource Primary}" Margin="10,0,0,0" Content="Ekle"/>
+          </Grid>
+          <Border Grid.Row="2" Background="{StaticResource Card}" CornerRadius="10" Padding="16,10,8,10">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"><StackPanel x:Name="SiteList" Margin="0,0,8,0"/></ScrollViewer>
+          </Border>
+          <Border x:Name="SiteWorkBox" Grid.Row="3" Visibility="Collapsed" Background="{StaticResource Side}" CornerRadius="10" Padding="16,12,8,12" Margin="0,12,0,0" MaxHeight="150">
+            <ScrollViewer x:Name="SiteWorkScroll" VerticalScrollBarVisibility="Auto" Focusable="False"><StackPanel x:Name="SiteWork" Margin="0,0,8,0"/></ScrollViewer>
+          </Border>
         </Grid>
 
         <!-- AYARLAR -->
@@ -552,7 +575,7 @@ function Start-Emy([string]$argLine, [scriptblock]$done, $panel, $scroll, [switc
 $script:busy = $false
 function Set-Busy([bool]$busy) {
     $script:busy = $busy
-    foreach ($b in 'InstallBtn', 'PowerBtn', 'CbDiscord', 'CbRoblox', 'CbWattpad', 'UninstallBtn', 'TestBtn', 'ModePanel', 'CfDnsBtn') { $ui[$b].IsEnabled = -not $busy }
+    foreach ($b in 'InstallBtn', 'PowerBtn', 'CbDiscord', 'CbRoblox', 'CbWattpad', 'UninstallBtn', 'TestBtn', 'ModePanel', 'CfDnsBtn', 'SiteBox', 'SiteAddBtn', 'SiteList') { $ui[$b].IsEnabled = -not $busy }
     $win.Cursor = $(if ($busy) { [Windows.Input.Cursors]::AppStarting } else { $null })
     if ($busy) { $ui.ApplyBtn.IsEnabled = $false } else { Update-Buttons }
 }
@@ -882,12 +905,61 @@ function Ask-Install {
     Start-Install
 }
 
+# ---------------- user-defined sites ----------------
+$SitesFile = Join-Path $Dir 'emydpi-sites.txt'
+function Show-Sites {
+    $ui.SiteList.Children.Clear()
+    $sites = @()
+    if (Test-Path -LiteralPath $SitesFile) {
+        $sites = @([IO.File]::ReadAllLines($SitesFile) | ForEach-Object { $_.Trim().ToLower() } |
+            Where-Object { $_ -match '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$' } | Select-Object -Unique)
+    }
+    if (-not $sites.Count) {
+        $empty = New-Object Windows.Controls.TextBlock
+        $empty.Text = 'Henüz ek site yok. Yukarıya bir alan adı yazıp Ekle''ye bas.'; $empty.Style = $win.FindResource('Sub'); $empty.Margin = '0,6,0,6'
+        $null = $ui.SiteList.Children.Add($empty)
+        return
+    }
+    foreach ($s in $sites) {
+        $row = New-Object Windows.Controls.DockPanel
+        $row.Margin = '0,3,0,3'
+        $del = New-Object Windows.Controls.Button
+        $del.Content = 'Sil'; $del.Style = $win.FindResource('Btn'); $del.Height = 30; $del.Padding = '12,0'; $del.FontSize = 12.5; $del.Tag = $s
+        [Windows.Automation.AutomationProperties]::SetName($del, "$s sil")
+        [Windows.Controls.DockPanel]::SetDock($del, 'Right')
+        $del.Add_Click({ param($b, $e) Start-SiteChange '-RemoveSite' ([string]$b.Tag) })
+        $null = $row.Children.Add($del)
+        $name = New-Object Windows.Controls.TextBlock
+        $name.Text = $s; $name.FontSize = 13.5; $name.Foreground = Brush '#ECEEF6'; $name.VerticalAlignment = 'Center'; $name.TextTrimming = 'CharacterEllipsis'
+        $null = $row.Children.Add($name)
+        $null = $ui.SiteList.Children.Add($row)
+    }
+}
+
+# The text goes onto a command line, so only address characters are let through. emydpi.ps1 does the real validation.
+function Start-SiteChange([string]$flag, [string]$text) {
+    $name = $text.Trim()
+    if ($name -notmatch '^[A-Za-z0-9.:/*?=&%_~+#-]{3,300}$') {
+        Show-Dialog 'Geçerli bir alan adı değil' 'Yalnızca alan adını ya da sayfa adresini yaz. Örnek: ornek.com'
+        return
+    }
+    $ui.SiteWorkBox.Visibility = 'Visible'
+    Start-Emy "-Action sites $flag `"$name`"" {
+        param($code, $all, $err)
+        if ($code -eq 0) { $ui.SiteBox.Text = '' }
+        elseif ($all -notmatch '\[!\]') { Add-Row $ui.SiteWork $ui.SiteWorkScroll "[!] İşlem tamamlanamadı (kod $code)." }
+        Show-Sites
+        Refresh-Status
+    } $ui.SiteWork $ui.SiteWorkScroll
+}
+
 # ---------------- sayfalar ----------------
-$Pages = @{ NavHome = 'PageHome'; NavTest = 'PageTest'; NavLog = 'PageLog'; NavSet = 'PageSet'; NavHelp = 'PageHelp' }
+$Pages = @{ NavHome = 'PageHome'; NavTest = 'PageTest'; NavSites = 'PageSites'; NavLog = 'PageLog'; NavSet = 'PageSet'; NavHelp = 'PageHelp' }
 function Show-Page([string]$nav) {
     foreach ($k in $Pages.Keys) { $ui[$Pages[$k]].Visibility = $(if ($k -eq $nav) { 'Visible' } else { 'Collapsed' }) }
     if ($nav -eq 'NavLog') { Update-Log -Force }
     elseif ($script:visibleRows.Count) { $ui.LogList.Children.Clear(); $script:visibleRows = @() }
+    if ($nav -eq 'NavSites') { Show-Sites }
     if ($nav -eq 'NavHome') { if (-not $script:busy) { Show-Work $false }; Update-Last }
 }
 function Go([string]$nav) { if (-not $ui[$nav].IsChecked) { $ui[$nav].IsChecked = $true } }
@@ -918,6 +990,8 @@ $ui.ApplyBtn.Add_Click({ Ask-Install })
 $ui.CbDiscord.Add_Click({ Update-Buttons })
 $ui.CbRoblox.Add_Click({ Update-Buttons })
 $ui.CbWattpad.Add_Click({ Update-Buttons })
+$ui.SiteAddBtn.Add_Click({ Start-SiteChange '-AddSite' $ui.SiteBox.Text })
+$ui.SiteBox.Add_KeyDown({ param($s, $e) if ($e.Key -eq 'Return' -and -not $script:busy) { $e.Handled = $true; Start-SiteChange '-AddSite' $ui.SiteBox.Text } })
 $ui.PowerBtn.Add_Click({
     Show-Work $true
     Start-Emy $(if ($script:status.proxy) { '-Action stop' } else { '-Action start' }) $AfterAction $ui.WorkList $ui.WorkScroll
