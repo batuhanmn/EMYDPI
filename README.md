@@ -68,7 +68,7 @@ Hazır servislerin dışında bir alan adını da aynı yoldan geçirebilirsin. 
 | Linux | `sudo ./emydpi.sh sites add ornek.com` | `sudo ./emydpi.sh sites remove ornek.com` | `./emydpi.sh sites` |
 | macOS | `~/Library/Application Support/EMYDPI/emydpi-sites.txt` dosyasını düzenle, bağlantıyı durdurup yeniden başlat | | |
 
-Bir siteyi silmeden kapatmak için pasif yap: Windows’ta **Ek siteler** sayfasındaki **Pasif yap** düğmesi, Linux’ta `sudo ./emydpi.sh sites disable ornek.com` (geri açmak için `enable`). Pasif site dosyada `# ornek.com` satırı olarak kalır ve yönlendirilmez.
+Bir siteyi silmeden kapatmak için pasif yap: Windows’ta **Ek siteler** sayfasındaki aç/kapa anahtarı, Linux’ta `sudo ./emydpi.sh sites disable ornek.com` (geri açmak için `enable`). Pasif site dosyada `# ornek.com` satırı olarak kalır ve yönlendirilmez.
 
 - Windows’ta alt alan adları (`cdn.ornek.com`) DNS kuralıyla kendiliğinden dahil olur. Linux ve macOS’ta `hosts` joker desteklemediği için yalnızca `ornek.com` ve `www.ornek.com` yönlendirilir; diğer alt alan adlarını ayrı satır olarak ekle.
 - Yöntem yalnızca alan adına bakan engellerde işe yarar. IP adresinden engellenen siteler açılmaz.

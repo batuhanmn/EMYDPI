@@ -153,6 +153,36 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
       </Setter.Value></Setter>
     </Style>
 
+    <!-- Small on/off switch for list rows -->
+    <Style x:Key="Toggle" TargetType="ToggleButton">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Width" Value="46"/>
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="ToggleButton">
+          <Border x:Name="track" CornerRadius="13" Background="#3A3F52">
+            <Ellipse x:Name="knob" Width="22" Height="22" Fill="#FFFFFF" HorizontalAlignment="Left" Margin="2,0,0,0">
+              <Ellipse.RenderTransform><TranslateTransform X="0"/></Ellipse.RenderTransform>
+              <Ellipse.Effect><DropShadowEffect BlurRadius="4" ShadowDepth="1" Opacity="0.35"/></Ellipse.Effect>
+            </Ellipse>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="track" Property="Background" Value="#34C759"/>
+              <Trigger.EnterActions><BeginStoryboard><Storyboard>
+                <DoubleAnimation Storyboard.TargetName="knob" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="20" Duration="0:0:0.15"/>
+              </Storyboard></BeginStoryboard></Trigger.EnterActions>
+              <Trigger.ExitActions><BeginStoryboard><Storyboard>
+                <DoubleAnimation Storyboard.TargetName="knob" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="0" Duration="0:0:0.15"/>
+              </Storyboard></BeginStoryboard></Trigger.ExitActions>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="track" Property="Opacity" Value="0.5"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
+
     <Style x:Key="Opt" TargetType="RadioButton">
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="GroupName" Value="mode"/>
@@ -932,23 +962,18 @@ function Show-Sites {
         $row = New-Object Windows.Controls.DockPanel
         $row.Margin = '0,3,0,3'
         $del = New-Object Windows.Controls.Button
-        $del.Content = 'Sil'; $del.Style = $win.FindResource('Btn'); $del.Height = 30; $del.Padding = '12,0'; $del.FontSize = 12.5; $del.Tag = $s; $del.Margin = '8,0,0,0'
+        $del.Content = 'Sil'; $del.Style = $win.FindResource('Btn'); $del.Height = 30; $del.Padding = '12,0'; $del.FontSize = 12.5; $del.Tag = $s; $del.Margin = '14,0,0,0'
         [Windows.Automation.AutomationProperties]::SetName($del, "$s sil")
         [Windows.Controls.DockPanel]::SetDock($del, 'Right')
         $del.Add_Click({ param($b, $e) Start-SiteChange '-RemoveSite' ([string]$b.Tag) })
         $null = $row.Children.Add($del)
-        $tog = New-Object Windows.Controls.Button
-        $tog.Content = $(if ($active) { 'Pasif yap' } else { 'Etkinleştir' }); $tog.Style = $win.FindResource('Btn'); $tog.Height = 30; $tog.Padding = '12,0'; $tog.FontSize = 12.5; $tog.MinWidth = 92
-        $tog.Tag = @($(if ($active) { '-DisableSite' } else { '-EnableSite' }), $s)
-        [Windows.Automation.AutomationProperties]::SetName($tog, "$s " + $tog.Content)
+        $tog = New-Object Windows.Controls.Primitives.ToggleButton
+        $tog.Style = $win.FindResource('Toggle'); $tog.IsChecked = $active; $tog.Tag = $s; $tog.VerticalAlignment = 'Center'
+        $tog.ToolTip = $(if ($active) { 'Etkin: kapatmak için tıkla' } else { 'Pasif: açmak için tıkla' })
+        [Windows.Automation.AutomationProperties]::SetName($tog, "$s etkin")
         [Windows.Controls.DockPanel]::SetDock($tog, 'Right')
-        $tog.Add_Click({ param($b, $e) Start-SiteChange ([string]$b.Tag[0]) ([string]$b.Tag[1]) })
+        $tog.Add_Click({ param($b, $e) Start-SiteChange $(if ($b.IsChecked) { '-EnableSite' } else { '-DisableSite' }) ([string]$b.Tag) })
         $null = $row.Children.Add($tog)
-        $state = New-Object Windows.Controls.TextBlock
-        $state.Text = $(if ($active) { 'Etkin' } else { 'Pasif' }); $state.FontSize = 12.5; $state.VerticalAlignment = 'Center'; $state.Margin = '0,0,14,0'
-        $state.Foreground = Brush $(if ($active) { '#57C785' } else { '#8A90A6' })
-        [Windows.Controls.DockPanel]::SetDock($state, 'Right')
-        $null = $row.Children.Add($state)
         $name = New-Object Windows.Controls.TextBlock
         $name.Text = $s; $name.FontSize = 13.5; $name.VerticalAlignment = 'Center'; $name.TextTrimming = 'CharacterEllipsis'
         $name.Foreground = Brush $(if ($active) { '#ECEEF6' } else { '#8A90A6' })
