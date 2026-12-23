@@ -351,7 +351,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <StackPanel Margin="0,0,0,14">
             <TextBlock Text="Ek siteler" Style="{StaticResource H1}"/>
-            <TextBlock Style="{StaticResource Sub}" Margin="0,4,0,0" Text="Hazır servislerin dışında yönlendirilecek alan adları. Alt alan adları kendiliğinden kapsanır. Yalnızca alan adına bakan engellerde işe yarar."/>
+            <TextBlock Style="{StaticResource Sub}" Margin="0,4,0,0" Text="Hazır servislerin dışında yönlendirilecek alan adları. Alt alan adları kendiliğinden kapsanır. Pasif yaptığın site listede kalır ama yönlendirilmez."/>
           </StackPanel>
           <Grid Grid.Row="1" Margin="0,0,0,12">
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -909,28 +909,49 @@ function Ask-Install {
 $SitesFile = Join-Path $Dir 'emydpi-sites.txt'
 function Show-Sites {
     $ui.SiteList.Children.Clear()
-    $sites = @()
+    $on = @(); $off = @()
     if (Test-Path -LiteralPath $SitesFile) {
-        $sites = @([IO.File]::ReadAllLines($SitesFile) | ForEach-Object { $_.Trim().ToLower() } |
-            Where-Object { $_ -match '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$' } | Select-Object -Unique)
+        foreach ($l in [IO.File]::ReadAllLines($SitesFile)) {
+            $d = $l.Trim().ToLower()
+            # A commented-out domain is a disabled site
+            $isOff = $d.StartsWith('#')
+            if ($isOff) { $d = $d.TrimStart('#').Trim() }
+            if ($d -notmatch '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$') { continue }
+            if ($isOff) { if ($off -notcontains $d) { $off += $d } } elseif ($on -notcontains $d) { $on += $d }
+        }
     }
-    if (-not $sites.Count) {
+    $off = @($off | Where-Object { $on -notcontains $_ })
+    if (-not ($on.Count + $off.Count)) {
         $empty = New-Object Windows.Controls.TextBlock
         $empty.Text = 'Henüz ek site yok. Yukarıya bir alan adı yazıp Ekle''ye bas.'; $empty.Style = $win.FindResource('Sub'); $empty.Margin = '0,6,0,6'
         $null = $ui.SiteList.Children.Add($empty)
         return
     }
-    foreach ($s in $sites) {
+    foreach ($s in @($on) + @($off)) {
+        $active = $on -contains $s
         $row = New-Object Windows.Controls.DockPanel
         $row.Margin = '0,3,0,3'
         $del = New-Object Windows.Controls.Button
-        $del.Content = 'Sil'; $del.Style = $win.FindResource('Btn'); $del.Height = 30; $del.Padding = '12,0'; $del.FontSize = 12.5; $del.Tag = $s
+        $del.Content = 'Sil'; $del.Style = $win.FindResource('Btn'); $del.Height = 30; $del.Padding = '12,0'; $del.FontSize = 12.5; $del.Tag = $s; $del.Margin = '8,0,0,0'
         [Windows.Automation.AutomationProperties]::SetName($del, "$s sil")
         [Windows.Controls.DockPanel]::SetDock($del, 'Right')
         $del.Add_Click({ param($b, $e) Start-SiteChange '-RemoveSite' ([string]$b.Tag) })
         $null = $row.Children.Add($del)
+        $tog = New-Object Windows.Controls.Button
+        $tog.Content = $(if ($active) { 'Pasif yap' } else { 'Etkinleştir' }); $tog.Style = $win.FindResource('Btn'); $tog.Height = 30; $tog.Padding = '12,0'; $tog.FontSize = 12.5; $tog.MinWidth = 92
+        $tog.Tag = @($(if ($active) { '-DisableSite' } else { '-EnableSite' }), $s)
+        [Windows.Automation.AutomationProperties]::SetName($tog, "$s " + $tog.Content)
+        [Windows.Controls.DockPanel]::SetDock($tog, 'Right')
+        $tog.Add_Click({ param($b, $e) Start-SiteChange ([string]$b.Tag[0]) ([string]$b.Tag[1]) })
+        $null = $row.Children.Add($tog)
+        $state = New-Object Windows.Controls.TextBlock
+        $state.Text = $(if ($active) { 'Etkin' } else { 'Pasif' }); $state.FontSize = 12.5; $state.VerticalAlignment = 'Center'; $state.Margin = '0,0,14,0'
+        $state.Foreground = Brush $(if ($active) { '#57C785' } else { '#8A90A6' })
+        [Windows.Controls.DockPanel]::SetDock($state, 'Right')
+        $null = $row.Children.Add($state)
         $name = New-Object Windows.Controls.TextBlock
-        $name.Text = $s; $name.FontSize = 13.5; $name.Foreground = Brush '#ECEEF6'; $name.VerticalAlignment = 'Center'; $name.TextTrimming = 'CharacterEllipsis'
+        $name.Text = $s; $name.FontSize = 13.5; $name.VerticalAlignment = 'Center'; $name.TextTrimming = 'CharacterEllipsis'
+        $name.Foreground = Brush $(if ($active) { '#ECEEF6' } else { '#8A90A6' })
         $null = $row.Children.Add($name)
         $null = $ui.SiteList.Children.Add($row)
     }

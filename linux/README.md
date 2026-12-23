@@ -38,6 +38,7 @@ sudo python3 emydpi.py install --services Wattpad
 ```bash
 sudo ./emydpi.sh sites add ornek.com     # ornek.com ve www.ornek.com yönlendirilir
 sudo ./emydpi.sh sites remove ornek.com
+sudo ./emydpi.sh sites disable ornek.com # listede kalır, yönlendirilmez (geri açmak için: enable)
 ./emydpi.sh sites                        # listeyi gösterir
 ```
 

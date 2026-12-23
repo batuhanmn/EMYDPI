@@ -146,7 +146,14 @@ try {
         $old = $null
         if (Test-Path $SitesFile) { $old = [IO.File]::ReadAllText($SitesFile) }
         $head = '# EMYDPI user-defined sites: one domain per line'
-        [IO.File]::WriteAllLines($SitesFile, @($head) + @($sites), (New-Object Text.UTF8Encoding $false))
+        # Disabled sites are commented-out lines; keep them
+        $off = @()
+        if ($null -ne $old) {
+            $off = @($old -split "`r?`n" | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_.StartsWith('#') } |
+                ForEach-Object { $_.TrimStart('#').Trim() } | Where-Object { $_ -match $SiteRegex -and $sites -notcontains $_ } |
+                Select-Object -Unique | ForEach-Object { "# $_" })
+        }
+        [IO.File]::WriteAllLines($SitesFile, [string[]](@($head) + @($sites) + @($off)), (New-Object Text.UTF8Encoding $false))
         $psArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$MainPs1`" -Action install -NoPrompt -NoRestartApps -Mode $(Get-TaskMode)"
         try {
             $p = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -PassThru -Wait -ArgumentList $psArgs

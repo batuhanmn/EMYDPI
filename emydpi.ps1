@@ -23,7 +23,10 @@ param(
     [switch]$NoRestartApps,
     # -Action sites: domain to add to / remove from the list. With neither, the list is printed.
     [string]$AddSite = '',
-    [string]$RemoveSite = ''
+    [string]$RemoveSite = '',
+    # A disabled site stays in the list as a commented-out line and is not redirected.
+    [string]$DisableSite = '',
+    [string]$EnableSite = ''
 )
 
 # Çıkış kodları: 0 tamam, 1 beklenmeyen hata, 2 hosts engellendi, 3 desteklenmeyen Windows, 4 port dolu,
@@ -95,12 +98,15 @@ $AllServices = @($ServiceDomains.Keys)
 
 # ---------------- DNS kuralı (NRPT) ----------------
 # ---------------- user-defined sites ----------------
-function Get-CustomSites {
+function Get-CustomSites([switch]$Disabled) {
     if (-not (Test-Path $SitesFile)) { return @() }
     $list = @()
     foreach ($l in [IO.File]::ReadAllLines($SitesFile)) {
         $d = $l.Trim().ToLower()
-        if (-not $d -or $d.StartsWith('#') -or $d -notmatch $SitePattern) { continue }
+        # A commented-out domain ("# example.com") is a disabled site
+        $off = $d.StartsWith('#')
+        if ($off) { $d = $d.TrimStart('#').Trim() }
+        if (-not $d -or $off -ne [bool]$Disabled -or $d -notmatch $SitePattern) { continue }
         if ($list -notcontains $d) { $list += $d }
     }
     return @($list)
@@ -117,8 +123,9 @@ function ConvertTo-SiteName([string]$text) {
     return $d
 }
 
-function Save-CustomSites([string[]]$sites) {
-    $lines = @('# EMYDPI user-defined sites: one domain per line') + @($sites | Where-Object { $_ })
+function Save-CustomSites([string[]]$sites, [string[]]$disabled = @()) {
+    $lines = @('# EMYDPI user-defined sites: one domain per line') + @($sites | Where-Object { $_ }) +
+        @($disabled | Where-Object { $_ -and $sites -notcontains $_ } | ForEach-Object { "# $_" })
     [IO.File]::WriteAllLines($SitesFile, [string[]]$lines, (New-Object Text.UTF8Encoding $false))
 }
 
@@ -724,31 +731,43 @@ switch ($Action) {
 
     'sites' {
         $list = @(Get-CustomSites)
-        if (-not $AddSite -and -not $RemoveSite) {
-            if ($list.Count) { $list | ForEach-Object { Write-Host "  $_" } }
-            else { Info 'Ek site yok. Eklemek için: -Action sites -AddSite ornek.com' }
+        $off = @(Get-CustomSites -Disabled | Where-Object { $list -notcontains $_ })
+        $ops = @(@($AddSite, $RemoveSite, $DisableSite, $EnableSite) | Where-Object { $_ })
+        if (-not $ops.Count) {
+            $list | ForEach-Object { Write-Host "  $_" }
+            $off | ForEach-Object { Write-Host "  $_ (pasif)" }
+            if (-not ($list.Count + $off.Count)) { Info 'Ek site yok. Eklemek için: -Action sites -AddSite ornek.com' }
             break
         }
         if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
             Bad 'Site listesini değiştirmek için yönetici izni gerekir.'; exit 1
         }
-        $name = ConvertTo-SiteName ($AddSite + $RemoveSite)
-        if ($AddSite -and $RemoveSite) { Bad '-AddSite ve -RemoveSite birlikte kullanılamaz.'; exit 1 }
+        if ($ops.Count -gt 1) { Bad 'Tek seferde bir işlem yapılabilir.'; exit 1 }
+        $name = ConvertTo-SiteName $ops[0]
         if (-not $name) { Bad 'Geçerli bir alan adı değil. Örnek: ornek.com'; exit 1 }
-        if ($AddSite) {
+        if ($AddSite -or $EnableSite) {
             $zones = @($ServiceZones.Values | ForEach-Object { $_ })
             if (@($zones | Where-Object { $name -eq $_ -or $name.EndsWith(".$_") }).Count) {
                 Bad "$name zaten bir servisin parçası. Servis seçiminden aç."; exit 1
             }
-            if ($list -contains $name) { Info "$name zaten listede."; break }
+            if ($list -contains $name) { Info "$name zaten etkin."; break }
+            if ($EnableSite -and $off -notcontains $name) { Info "$name listede yok."; break }
             $list += $name
-            Ok "$name eklendi."
-        } else {
+            $off = @($off | Where-Object { $_ -ne $name })
+            if ($EnableSite) { Ok "$name etkinleştirildi." } else { Ok "$name eklendi." }
+        } elseif ($DisableSite) {
+            if ($off -contains $name) { Info "$name zaten pasif."; break }
             if ($list -notcontains $name) { Info "$name listede yok."; break }
             $list = @($list | Where-Object { $_ -ne $name })
+            $off += $name
+            Ok "$name pasif yapıldı."
+        } else {
+            if ($list -notcontains $name -and $off -notcontains $name) { Info "$name listede yok."; break }
+            $list = @($list | Where-Object { $_ -ne $name })
+            $off = @($off | Where-Object { $_ -ne $name })
             Ok "$name silindi."
         }
-        Save-CustomSites $list
+        Save-CustomSites $list $off
         if (-not ((Hosts-Active) -or (Get-DnsRules).Count)) { Info 'EMYDPI kurulu değil. Liste, Kur / Onar sırasında uygulanacak.'; break }
         # Refresh hosts, the DNS rule and the proxy while keeping the installed method
         $taskMode = 'auto'
