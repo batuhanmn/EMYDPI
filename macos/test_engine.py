@@ -57,6 +57,26 @@ class MacTests(unittest.TestCase):
             self.assertIn("TCP", report.getvalue())
             self.assertNotIn("secret", report.getvalue())
 
+    def test_custom_sites(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(engine.core, "INSTALL_DIR", folder), \
+                patch.object(engine.subprocess, "run") as run:
+            (Path(folder) / "emydpi-siteler.txt").write_text("# yorum\nornek.org\nbozuk satir\n$(reboot)\n")
+            run.return_value.returncode = 0
+            engine.authorize("start", ["Discord"])
+            command = run.call_args.args[0][2]
+            self.assertTrue(command.endswith(" discordcdn.com ornek.org www.ornek.org"))
+            self.assertNotIn("reboot", command)
+            engine.authorize("clean", [])
+            self.assertNotIn("ornek.org", run.call_args.args[0][2])
+            # Proxy ek siteyi ve alt alan adlarını kabul eder, benzer adları etmez
+            with patch.object(engine, "listener", side_effect=OSError("stop")), patch.object(engine.signal, "signal"):
+                with self.assertRaises(OSError):
+                    engine.serve(["Discord"], "auto", os.getpid())
+            self.assertEqual(engine.core.CUSTOM_SITES, ["ornek.org"])
+            self.assertTrue(engine.core.is_allowed_host("cdn.ornek.org", engine.core.CUSTOM_SITES))
+            self.assertFalse(engine.core.is_allowed_host("kotuornek.org", engine.core.CUSTOM_SITES))
+            engine.core.CUSTOM_SITES[:] = []
+
     def test_port_in_use(self):
         with socket.socket() as listener, patch.object(engine, "authorize") as auth:
             listener.bind(("127.0.0.1", 0))

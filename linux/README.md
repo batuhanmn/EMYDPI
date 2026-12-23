@@ -32,3 +32,13 @@ sudo python3 emydpi.py install --services Discord
 sudo python3 emydpi.py install --services Roblox
 sudo python3 emydpi.py install --services Wattpad
 ```
+
+## Ek site ekleme
+
+```bash
+sudo ./emydpi.sh sites add ornek.com     # ornek.com ve www.ornek.com yönlendirilir
+sudo ./emydpi.sh sites remove ornek.com
+./emydpi.sh sites                        # listeyi gösterir
+```
+
+Liste `/opt/emydpi/emydpi-siteler.txt` dosyasında tutulur. Kuruluysa `/etc/hosts` bloğu yenilenir ve servis seçili servisler ile yöntem korunarak yeniden başlatılır. `hosts` joker desteklemediği için diğer alt alan adlarını ayrı ayrı ekle.

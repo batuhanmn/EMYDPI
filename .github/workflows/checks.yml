@@ -21,6 +21,8 @@ jobs:
       - shell: powershell
         run: ./tests/wattpad.ps1
       - shell: powershell
+        run: ./tests/custom-sites.ps1
+      - shell: powershell
         run: ./tests/gui-log.ps1
       - shell: powershell
         run: ./tests/relay-memory.ps1 -Connections 16
@@ -36,3 +38,4 @@ jobs:
           bash -n linux/emydpi.sh
           python3 -m py_compile linux/emydpi.py
           python3 linux/emydpi.py --help
+          python3 linux/test_sites.py

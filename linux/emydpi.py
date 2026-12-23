@@ -128,6 +128,51 @@ def dns_cache_path():
     return os.path.join(data_dir(), "emydpi-dns.txt")
 
 
+def sites_path():
+    # Kurulu liste root'a aittir; yetkisiz "sites" komutu da onu okuyabilmeli
+    installed = os.path.join(INSTALL_DIR, "emydpi-siteler.txt")
+    return installed if os.path.exists(installed) else os.path.join(data_dir(), "emydpi-siteler.txt")
+
+
+# Kullanıcının eklediği siteler: satır başına bir alan adı. Proxy başlarken okunur.
+SITE_RE = re.compile(r"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$")
+PUBLIC_SUFFIX_RE = re.compile(r"^(com|net|org|gov|edu|co|gen|web|k12|bel|av|dr|tv|info|biz)\.[a-z]{2}$")
+CUSTOM_SITES = []
+
+
+def load_custom_sites(path=None):
+    sites = []
+    try:
+        with open(path or sites_path(), "r", encoding="utf-8") as f:
+            for line in f:
+                d = line.strip().lower()
+                if d and not d.startswith("#") and SITE_RE.match(d) and d not in sites:
+                    sites.append(d)
+    except OSError:
+        pass
+    return sites
+
+
+def normalize_site(text):
+    """'https://www.Ornek.com/sayfa' -> 'ornek.com'. Geçersizse boş döner."""
+    d = re.sub(r"^[a-z][a-z0-9+.-]*://", "", text.strip().lower())
+    d = re.split(r"[/?#:\s]", d)[0]
+    d = re.sub(r"^www\.", "", re.sub(r"^\*\.", "", d)).strip(".")
+    if not SITE_RE.match(d) or PUBLIC_SUFFIX_RE.match(d):
+        return ""
+    return d
+
+
+def custom_host_names(sites):
+    # hosts dosyası joker desteklemez: alan adı ve www'lu hali yazılır
+    names = []
+    for d in sites:
+        for n in (d, "www." + d):
+            if n not in names:
+                names.append(n)
+    return names
+
+
 def log(msg):
     ts = datetime.datetime.now().strftime("%H:%M:%S")
     line = f"{ts} {msg}"
@@ -579,6 +624,8 @@ def handle_client(client_sock, allowed_suffixes, mode):
         ips = resolve_host(host)
         if not ips:
             return
+        # Ek siteler, seçili servisler için öğrenilen genel yöntemi değiştirmez
+        custom = is_allowed_host(host, CUSTOM_SITES)
 
         if mode != "auto":
             chosen = [mode]
@@ -604,7 +651,9 @@ def handle_client(client_sock, allowed_suffixes, mode):
                     s_idx = STRATEGIES.index(strat)
                     with HOST_LOCK:
                         HOST_LEARNED[host] = s_idx
-                    if idx_try == 0:
+                    if custom:
+                        pass
+                    elif idx_try == 0:
                         FAIL_STREAK[s_idx] = 0
                     elif s_idx != LEARNED_IDX:
                         LEARNED_IDX = s_idx
@@ -612,7 +661,7 @@ def handle_client(client_sock, allowed_suffixes, mode):
                 break
             except Exception:
                 rsock.close()
-                if mode == "auto" and idx_try == 0:
+                if mode == "auto" and idx_try == 0 and not custom:
                     s_idx = STRATEGIES.index(strat)
                     FAIL_STREAK[s_idx] = FAIL_STREAK.get(s_idx, 0) + 1
 
@@ -670,6 +719,8 @@ def save_learned(idx):
 
 def run_proxy(port=443, mode="auto", services=("Discord", "Roblox")):
     allowed = [z for svc in services for z in SERVICE_ZONES.get(svc, [])]
+    CUSTOM_SITES[:] = load_custom_sites()
+    allowed += CUSTOM_SITES
     load_learned()
     load_dns_cache(allowed)
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -790,6 +841,10 @@ def install(services=("Discord", "Roblox"), mode="auto"):
         os.chmod(dst_py, 0o755)
 
     domains = [d for s in services for d in SERVICE_DOMAINS[s]]
+    custom = load_custom_sites()
+    domains += [n for n in custom_host_names(custom) if n not in domains]
+    if custom:
+        print(f"[i] Ek siteler: {', '.join(custom)}")
     block = "\n".join([BEGIN_MARK] + [f"127.0.0.1\t{d}" for d in domains] + [END_MARK])
     cur = remove_hosts_block(read_hosts())
     write_hosts_inplace(cur + "\n" + block + "\n")
@@ -816,6 +871,68 @@ WantedBy=multi-user.target
     subprocess.run(["systemctl", "enable", "--now", "emydpi.service"], check=True)
     print("[+] systemd servisi (emydpi.service) kuruldu ve başlatıldı.")
     return 0
+
+
+def installed_config():
+    """Kurulu servis seçimi ve yöntem (systemd biriminden). Kurulu değilse None."""
+    try:
+        with open(SERVICE_PATH, "r", encoding="utf-8") as f:
+            m = re.search(r"--mode (\S+) --services (\S+)", f.read())
+    except OSError:
+        return None
+    if not m:
+        return None
+    services = tuple(s for s in m.group(2).split(",") if s in SERVICE_DOMAINS)
+    mode = m.group(1) if m.group(1) in ["auto"] + STRATEGIES else "auto"
+    return (services, mode) if services else None
+
+
+def manage_sites(op=None, name=""):
+    """sites            -> listeyi gösterir
+    sites add ornek.com    -> ekler, kuruluysa hosts ve servisi yeniler
+    sites remove ornek.com -> siler"""
+    if not op:
+        sites = load_custom_sites()
+        print("\n".join("  " + s for s in sites) if sites else "[i] Ek site yok. Eklemek için: sites add ornek.com")
+        return 0
+    if op not in ("add", "remove"):
+        print("[!] Kullanım: sites [add|remove] ornek.com")
+        return 1
+    if os.geteuid() != 0:
+        print("[!] Site listesini değiştirmek için root/sudo yetkisi gerekir.")
+        return 1
+    site = normalize_site(name)
+    if not site:
+        print("[!] Geçerli bir alan adı değil. Örnek: ornek.com")
+        return 1
+    os.makedirs(INSTALL_DIR, exist_ok=True)
+    sites = load_custom_sites()
+    if op == "add":
+        if is_allowed_host(site, [z for zones in SERVICE_ZONES.values() for z in zones]):
+            print(f"[!] {site} zaten bir servisin parçası. --services ile seç.")
+            return 1
+        if site in sites:
+            print(f"[i] {site} zaten listede.")
+            return 0
+        sites.append(site)
+        print(f"[+] {site} eklendi.")
+    else:
+        if site not in sites:
+            print(f"[i] {site} listede yok.")
+            return 0
+        sites.remove(site)
+        print(f"[+] {site} silindi.")
+    with open(sites_path(), "w", encoding="utf-8") as f:
+        f.write("# EMYDPI ek siteler: satir basina bir alan adi\n" + "".join(s + "\n" for s in sites))
+    cfg = installed_config()
+    if not cfg:
+        print("[i] EMYDPI kurulu değil. Liste kurulum sırasında uygulanacak.")
+        return 0
+    rc = install(cfg[0], cfg[1])
+    if rc == 0:
+        # Çalışan proxy listeyi başlarken okur
+        subprocess.run(["systemctl", "restart", "emydpi.service"], check=False)
+    return rc
 
 
 def uninstall():
@@ -845,14 +962,21 @@ def status():
 
 def main():
     p = argparse.ArgumentParser(description=f"EMYDPI {VERSION} (Linux / Fedora)")
-    p.add_argument("action", nargs="?", default="status", choices=["install", "uninstall", "start", "stop", "status", "test", "log", "run"])
+    p.add_argument("action", nargs="?", default="status", choices=["install", "uninstall", "start", "stop", "status", "test", "log", "run", "sites"])
+    p.add_argument("extra", nargs="*", help="sites için: add|remove ornek.com")
     p.add_argument("--mode", default="auto", choices=["auto"] + STRATEGIES)
     p.add_argument("--services", default="Discord,Roblox")
     p.add_argument("--port", type=int, default=443)
     args = p.parse_args()
     svcs = tuple(s.strip() for s in args.services.split(",") if s.strip() in SERVICE_DOMAINS) or ("Discord", "Roblox")
 
-    if args.action == "install":
+    if args.extra and args.action != "sites":
+        p.error("beklenmeyen argüman: " + " ".join(args.extra))
+    if args.action == "sites":
+        if len(args.extra) not in (0, 2):
+            p.error("kullanım: sites [add|remove] ornek.com")
+        sys.exit(manage_sites(*args.extra))
+    elif args.action == "install":
         sys.exit(install(svcs, args.mode))
     elif args.action == "uninstall":
         sys.exit(uninstall())

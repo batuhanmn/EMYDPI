@@ -6,7 +6,7 @@
 # 4) proxy     : 127.0.0.1:443'te dinler, ClientHello'yu operatörün okuyamayacağı şekilde gönderir
 
 param(
-    [ValidateSet('install', 'uninstall', 'start', 'stop', 'status', 'statusjson', 'test', 'log', 'cfdns', 'resetdns')]
+    [ValidateSet('install', 'uninstall', 'start', 'stop', 'status', 'statusjson', 'test', 'log', 'cfdns', 'resetdns', 'sites')]
     [string]$Action = 'status',
     # auto: hattına uyan yöntemi kendisi bulur. Diğerleri tek yöntemi zorlar.
     [ValidateSet('auto', 'splitsni', 'split2', 'tlsrec', 'tlsrecmid', 'tlsrec2', 'oob2', 'oob', 'oobmid', 'oobdis', 'disoob', 'disoobsni', 'splitdis', 'oobtls', 'disordersni', 'disordertls', 'disorder', 'recfrag', 'multi', 'frag')]
@@ -18,7 +18,12 @@ param(
     # Çakışan programları sormadan durdur (arayüz onay aldıktan sonra kullanır)
     [switch]$StopConflicts,
     # Önceki sürümlerle komut satırı uyumluluğu. Kurulum zaten sistem DNS ayarını korur.
-    [switch]$SkipSystemDns
+    [switch]$SkipSystemDns,
+    # Kurulum sonunda uygulamaları kapatıp yeniden açma (site listesi değişikliğinde kullanılır)
+    [switch]$NoRestartApps,
+    # -Action sites: listeye eklenecek / listeden silinecek alan adı. İkisi de boşsa liste gösterilir.
+    [string]$AddSite = '',
+    [string]$RemoveSite = ''
 )
 
 # Çıkış kodları: 0 tamam, 1 beklenmeyen hata, 2 hosts engellendi, 3 desteklenmeyen Windows, 4 port dolu,
@@ -33,6 +38,8 @@ $StateFile  = Join-Path $Dir 'emydpi-strategy.txt'
 $DnsCache   = Join-Path $Dir 'emydpi-dns.txt'
 $DnsBackup  = Join-Path $Dir 'emydpi-sysdns.json'
 $ReportFile = Join-Path $Dir 'emydpi-rapor.txt'
+$SitesFile  = Join-Path $Dir 'emydpi-siteler.txt'   # kullanıcının eklediği siteler, satır başına bir alan adı
+$SitePattern = '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$'
 $TaskName   = 'EMYDPI'
 $DnsIp      = '127.53.53.53'      # yerel DNS adresi (127.0.0.1:53 kullanan programlarla çakışmasın diye)
 $HostsPath  = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
@@ -86,6 +93,34 @@ $ServiceZones = @{
 $AllServices = @($ServiceDomains.Keys)
 
 # ---------------- DNS kuralı (NRPT) ----------------
+# ---------------- ek siteler ----------------
+function Get-CustomSites {
+    if (-not (Test-Path $SitesFile)) { return @() }
+    $list = @()
+    foreach ($l in [IO.File]::ReadAllLines($SitesFile)) {
+        $d = $l.Trim().ToLower()
+        if (-not $d -or $d.StartsWith('#') -or $d -notmatch $SitePattern) { continue }
+        if ($list -notcontains $d) { $list += $d }
+    }
+    return @($list)
+}
+
+# "https://www.Ornek.com/sayfa" -> "ornek.com". Geçersizse boş döner.
+function ConvertTo-SiteName([string]$text) {
+    $d = $text.Trim().ToLower() -replace '^[a-z][a-z0-9+.-]*://', ''
+    $d = ($d -split '[/?#:\s]')[0]
+    $d = ($d -replace '^\*\.', '' -replace '^www\.', '').Trim('.')
+    if ($d -notmatch $SitePattern) { return '' }
+    # Alan adı uzantısının tamamı (com.tr gibi) site değildir
+    if ($d -match '^(com|net|org|gov|edu|co|gen|web|k12|bel|av|dr|tv|info|biz)\.[a-z]{2}$') { return '' }
+    return $d
+}
+
+function Save-CustomSites([string[]]$sites) {
+    $lines = @('# EMYDPI ek siteler: satir basina bir alan adi') + @($sites | Where-Object { $_ })
+    [IO.File]::WriteAllLines($SitesFile, [string[]]$lines, (New-Object Text.UTF8Encoding $false))
+}
+
 function Get-DnsRules { @(Get-DnsClientNrptRule -ErrorAction SilentlyContinue | Where-Object { $_.Comment -eq 'EMYDPI' }) }
 
 function Remove-DnsRules {
@@ -94,7 +129,7 @@ function Remove-DnsRules {
 
 function Set-DnsRules([string[]]$svc) {
     Remove-DnsRules
-    $ns = @($svc | ForEach-Object { $ServiceZones[$_] } | ForEach-Object { $_; ".$_" })
+    $ns = @(@($svc | ForEach-Object { $ServiceZones[$_] }) + @(Get-CustomSites) | ForEach-Object { $_; ".$_" })
     Add-DnsClientNrptRule -Namespace $ns -NameServers $DnsIp -Comment 'EMYDPI' -DisplayName ('EMYDPI:' + ($svc -join ',')) | Out-Null
 }
 
@@ -494,6 +529,12 @@ switch ($Action) {
         Test-Windows
         $svc = @(Resolve-Services)
         $domains = @($svc | ForEach-Object { $ServiceDomains[$_] })
+        # Ek siteler: alan adı ve www'lu hali hosts'a yazılır, diğer alt alan adlarını DNS kuralı karşılar
+        $custom = @(Get-CustomSites)
+        foreach ($c in $custom) {
+            foreach ($n in @($c, "www.$c")) { if ($domains -notcontains $n) { $domains += $n } }
+        }
+        if ($custom.Count) { Info ('Ek siteler: ' + ($custom -join ', ')) }
 
         Step 'Kontroller'
         Resolve-Conflicts
@@ -542,7 +583,7 @@ switch ($Action) {
         }
 
         Step 'Uygulamalar'
-        Restart-Apps $svc
+        if (-not $NoRestartApps) { Restart-Apps $svc }
         Ok 'Kurulum tamam.'
     }
 
@@ -637,6 +678,43 @@ switch ($Action) {
             learned   = $learned
             conflicts = @(@(Get-Conflicts) | ForEach-Object { $_.Name } | Select-Object -Unique)
         } | ConvertTo-Json -Compress
+    }
+
+    'sites' {
+        $list = @(Get-CustomSites)
+        if (-not $AddSite -and -not $RemoveSite) {
+            if ($list.Count) { $list | ForEach-Object { Write-Host "  $_" } }
+            else { Info 'Ek site yok. Eklemek için: -Action sites -AddSite ornek.com' }
+            break
+        }
+        if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            Bad 'Site listesini değiştirmek için yönetici izni gerekir.'; exit 1
+        }
+        $name = ConvertTo-SiteName ($AddSite + $RemoveSite)
+        if ($AddSite -and $RemoveSite) { Bad '-AddSite ve -RemoveSite birlikte kullanılamaz.'; exit 1 }
+        if (-not $name) { Bad 'Geçerli bir alan adı değil. Örnek: ornek.com'; exit 1 }
+        if ($AddSite) {
+            $zones = @($ServiceZones.Values | ForEach-Object { $_ })
+            if (@($zones | Where-Object { $name -eq $_ -or $name.EndsWith(".$_") }).Count) {
+                Bad "$name zaten bir servisin parçası. Servis seçiminden aç."; exit 1
+            }
+            if ($list -contains $name) { Info "$name zaten listede."; break }
+            $list += $name
+            Ok "$name eklendi."
+        } else {
+            if ($list -notcontains $name) { Info "$name listede yok."; break }
+            $list = @($list | Where-Object { $_ -ne $name })
+            Ok "$name silindi."
+        }
+        Save-CustomSites $list
+        if (-not ((Hosts-Active) -or (Get-DnsRules).Count)) { Info 'EMYDPI kurulu değil. Liste, Kur / Onar sırasında uygulanacak.'; break }
+        # Kurulu yöntemi koruyarak hosts, DNS kuralı ve proxy'yi yenile
+        $taskMode = 'auto'
+        $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+        if ($task) { $mm = [regex]::Match([string]$task.Actions[0].Arguments, '-Mode (\w+)'); if ($mm.Success) { $taskMode = $mm.Groups[1].Value } }
+        $global:LASTEXITCODE = 0
+        & $PSCommandPath -Action install -NoPrompt -NoRestartApps -Mode $taskMode
+        exit $LASTEXITCODE
     }
 
     'log' {
