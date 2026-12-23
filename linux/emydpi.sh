@@ -19,7 +19,9 @@ if [ -z "$ACT" ]; then
   echo "5) Durdur"
   echo "6) Kaldır"
   echo "7) Günlük (log)"
-  read -rp "Seçimin (1-7): " ch
+  echo "8) Yalnızca Wattpad kur"
+  echo "9) Tüm servisleri kur"
+  read -rp "Seçimin (1-9): " ch
   case "$ch" in
     1) ACT="install" ;;
     2) ACT="test" ;;
@@ -28,6 +30,8 @@ if [ -z "$ACT" ]; then
     5) ACT="stop" ;;
     6) ACT="uninstall" ;;
     7) ACT="log" ;;
+    8) ACT="install"; set -- install --services Wattpad ;;
+    9) ACT="install"; set -- install --services Discord,Roblox,Wattpad ;;
     *) echo "Geçersiz seçim."; exit 1 ;;
   esac
 fi

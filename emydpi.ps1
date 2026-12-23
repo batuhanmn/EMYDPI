@@ -1,4 +1,4 @@
-﻿# EMYDPI v2.4.0 - Discord ve Roblox için yerel DPI/DNS atlatma
+﻿# EMYDPI v2.4.1 - Discord, Roblox ve Wattpad için yerel DPI/DNS atlatma
 # https://github.com/yigitislamoglu/EMYDPI  (MIT)
 # 1) hosts     : seçilen servislerin alan adları -> 127.0.0.1
 # 2) DNS kuralı: sadece bu servislerin DNS sorguları EMYDPI'ye gelir, cevap şifreli DNS'ten (önce Cloudflare) verilir
@@ -11,7 +11,7 @@ param(
     # auto: hattına uyan yöntemi kendisi bulur. Diğerleri tek yöntemi zorlar.
     [ValidateSet('auto', 'splitsni', 'split2', 'tlsrec', 'tlsrecmid', 'tlsrec2', 'oob2', 'oob', 'oobmid', 'oobdis', 'disoob', 'disoobsni', 'splitdis', 'oobtls', 'disordersni', 'disordertls', 'disorder', 'recfrag', 'multi', 'frag')]
     [string]$Mode = 'auto',
-    # Virgülle ayrılmış: Discord,Roblox. Boş bırakılırsa mevcut kurulum (yoksa hepsi) kullanılır.
+    # Virgülle ayrılmış: Discord,Roblox,Wattpad. Boş bırakılırsa mevcut kurulum (yoksa Discord ve Roblox) kullanılır.
     [string]$Services = '',
     # Çakışan program bulunursa soru sorma
     [switch]$NoPrompt,
@@ -74,12 +74,14 @@ $ServiceDomains = [ordered]@{
         'pulsar', 'silver', 'contentstore', 'chatmoderation', 'groupsmoderation', 'textfilter',
         'gameinternationalization', 'engagementpayouts', 'economycreatorstats', 'midas', 'edge', 'events'
     ) | ForEach-Object { "$_.roblox.com" })
+    Wattpad = @('wattpad.com', 'www.wattpad.com', 'api.wattpad.com', 'img.wattpad.com', 'a.wattpad.com', 'assets.wattpad.com', 'static.wattpad.com', 'covers.wattpad.com')
 }
 # DNS kuralı: bu adlar ve tüm alt alan adları
 $ServiceZones = @{
     Discord = @('discord.com', 'discord.gg', 'discord.media', 'discord.co', 'discord.new', 'discord.gift',
                 'discord.dev', 'discordapp.com', 'discordapp.net', 'discordcdn.com')
     Roblox  = @('roblox.com', 'ro.blox.com')
+    Wattpad = @('wattpad.com')
 }
 $AllServices = @($ServiceDomains.Keys)
 
@@ -235,7 +237,7 @@ function Resolve-Services {
         $list = @($Services -split '\s*,\s*' | Where-Object { $_ })
     } else {
         $list = Get-InstalledServices
-        if ($list.Count -eq 0) { $list = $AllServices }
+        if ($list.Count -eq 0) { $list = @('Discord','Roblox') }
     }
     $wrong = $list | Where-Object { $AllServices -notcontains $_ }
     if ($wrong) { throw "Bilinmeyen servis: $($wrong -join ', '). Geçerli: $($AllServices -join ', ')" }
@@ -269,7 +271,7 @@ function Show-HostsBlocked {
     $av = @()
     try { $av = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct |
                   Where-Object { $_.displayName -ne 'Windows Defender' } | ForEach-Object { $_.displayName } | Select-Object -Unique) } catch { }
-    if ($av.Count) { Info ('Antivirüsün bu dosyayı koruyor: ' + ($av -join ', ')) }
+    if ($av.Count) { Info ('Yüklü güvenlik yazılımları: ' + ($av -join ', ') + '. Koruma geçmişini kontrol et.') }
 }
 
 # hosts'ta EMYDPI bloğu dışında aynı alan adları için kayıt (eski araçlardan) varsa EMYDPI'yi ezer
@@ -302,8 +304,9 @@ function Stop-Proxy {
 }
 
 # conhost --headless: Windows Terminal varsayılan olsa bile hiç pencere açılmaz
-function Get-ProxyArgs {
-    "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$ProxyPs1`" -Mode $Mode"
+function Get-ProxyArgs([string[]]$SelectedServices = @(Get-InstalledServices)) {
+    if (-not $SelectedServices) { $SelectedServices = @('Discord','Roblox') }
+    "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$ProxyPs1`" -Mode $Mode -Services $($SelectedServices -join ',')"
 }
 
 function Start-Proxy {
@@ -318,19 +321,19 @@ function Start-Proxy {
         }
     }
     Bad 'Proxy başlamadı.'
-    Info 'Antivirüsün PowerShell''i engelliyor olabilir. EMYDPI klasörünü antivirüsün güvenilenler listesine ekleyip tekrar dene.'
+    Info 'Windows Güvenliği koruma geçmişini ve 443 portunu kullanan işlemi kontrol et. Paketi resmî sürümün SHA-256 değeriyle doğrula.'
     return $false
 }
 
-function Register-Task {
-    $act       = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument (Get-ProxyArgs) -WorkingDirectory $Dir
+function Register-Task([string[]]$SelectedServices) {
+    $act       = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument (Get-ProxyArgs $SelectedServices) -WorkingDirectory $Dir
     $user      = "$env:USERDOMAIN\$env:USERNAME"
     $trigger   = New-ScheduledTaskTrigger -AtLogOn -User $user
     $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
     $settings  = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries `
                    -DontStopIfGoingOnBatteries -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
     Register-ScheduledTask -TaskName $TaskName -Action $act -Trigger $trigger -Principal $principal `
-        -Settings $settings -Description 'EMYDPI - Discord/Roblox erişim proxy''si' -Force | Out-Null
+        -Settings $settings -Description 'EMYDPI - Discord/Roblox/Wattpad erişim proxy''si' -Force | Out-Null
     Ok 'Bilgisayar açılınca kendiliğinden başlayacak.'
 }
 
@@ -489,7 +492,7 @@ function Invoke-LineTest([string[]]$svc) {
 switch ($Action) {
     'install' {
         Test-Windows
-        $svc = Resolve-Services
+        $svc = @(Resolve-Services)
         $domains = @($svc | ForEach-Object { $ServiceDomains[$_] })
 
         Step 'Kontroller'
@@ -519,7 +522,7 @@ switch ($Action) {
         }
 
         Step 'Proxy'
-        Register-Task
+        Register-Task $svc
         if ($Mode -ne 'auto') { Info "Yöntem elle seçildi: $Mode. Sorun yaşarsan Otomatik'e dön." }
         if (-not (Start-Proxy)) { if (-not $hostsOk) { Show-HostsBlocked }; exit 7 }
 
@@ -558,7 +561,7 @@ switch ($Action) {
         ipconfig /flushdns | Out-Null
         if ($blocked) {
             Show-HostsBlocked
-            Info 'hosts kayıtları durduğu sürece Discord/Roblox açılmaz. Antivirüsü kısa süre duraklatıp tekrar kaldır.'
+            Info 'hosts kayıtları durduğu sürece Discord/Roblox/Wattpad açılmaz. Windows Güvenliği koruma geçmişini ve dosya izinlerini kontrol et.'
             exit 2
         }
         Ok 'hosts kayıtları silindi. EMYDPI tamamen kaldırıldı.'
@@ -575,12 +578,11 @@ switch ($Action) {
         Step 'Durdurma'
         Stop-Proxy
         Ok 'Proxy durduruldu.'
-        if ((Hosts-Active) -or (Get-DnsRules).Count) { Info 'Proxy kapalıyken Discord/Roblox bağlanamaz. Tekrar açmak için Başlat''a bas.' }
+        if ((Hosts-Active) -or (Get-DnsRules).Count) { Info 'Proxy kapalıyken Discord/Roblox/Wattpad bağlanamaz. Tekrar açmak için Başlat''a bas.' }
     }
 
     'test' {
-        $svc = Get-InstalledServices
-        if ($svc.Count -eq 0) { $svc = $AllServices }
+        $svc = @(Resolve-Services)
         $code = Invoke-LineTest $svc
         exit ([int]($code | Select-Object -Last 1))
     }
@@ -614,7 +616,7 @@ switch ($Action) {
         Row 'Açılışta başlama' $t (OnOff $t)
         $c = @(Get-Conflicts)
         if ($c.Count) { Bad ('Çakışan program çalışıyor: ' + (@($c | ForEach-Object { $_.Name } | Select-Object -Unique) -join ', ')) }
-        if (($h -or $d) -and -not $p) { Bad 'Proxy kapalı: Discord/Roblox bağlanamaz. [3] ile başlat.' }
+        if (($h -or $d) -and -not $p) { Bad 'Proxy kapalı: Discord/Roblox/Wattpad bağlanamaz. [3] ile başlat.' }
     }
 
     'statusjson' {

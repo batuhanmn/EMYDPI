@@ -1,0 +1,10 @@
+{
+  "name": "emydpi-dev",
+  "private": true,
+  "scripts": {
+    "skills": "skills"
+  },
+  "devDependencies": {
+    "skills": "1.12.2"
+  }
+}

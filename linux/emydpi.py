@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# EMYDPI (Linux / Fedora) - Discord ve Roblox için yerel DPI/DNS atlatma
+# EMYDPI (Linux / Fedora) - Discord, Roblox ve Wattpad için yerel DPI/DNS atlatma
 # https://github.com/yigitislamoglu/EMYDPI  (MIT)
 # Harici bağımlılık yok: yalnızca Python 3 standart kütüphanesi.
 
@@ -21,7 +21,7 @@ import threading
 import time
 import urllib.request
 
-VERSION = "2.4.0"
+VERSION = "2.4.1"
 STATE_VERSION = "v9:"
 
 BEGIN_MARK = "# >>> EMYDPI BASLANGIC (otomatik - elle duzenlemeyin)"
@@ -59,6 +59,8 @@ SERVICE_DOMAINS = {
             "gameinternationalization", "engagementpayouts", "economycreatorstats", "midas", "edge", "events",
         ]
     ],
+    "Wattpad": ["wattpad.com", "www.wattpad.com", "api.wattpad.com", "img.wattpad.com",
+                "a.wattpad.com", "assets.wattpad.com", "static.wattpad.com", "covers.wattpad.com"],
 }
 
 SERVICE_ZONES = {
@@ -67,6 +69,7 @@ SERVICE_ZONES = {
         "discord.gift", "discord.dev", "discordapp.com", "discordapp.net", "discordcdn.com",
     ],
     "Roblox": ["roblox.com", "ro.blox.com"],
+    "Wattpad": ["wattpad.com"],
 }
 
 RESOLVERS = [
@@ -92,6 +95,7 @@ STRATEGIES = [
 ]
 
 TEST_ENDPOINTS = {
+    "Wattpad": ["www.wattpad.com", "api.wattpad.com", "img.wattpad.com"],
     "Discord": ["discord.com", "gateway.discord.gg", "cdn.discordapp.com", "media.discordapp.net"],
     "Roblox": ["www.roblox.com", "auth.roblox.com", "gamejoin.roblox.com"],
 }
@@ -481,11 +485,7 @@ def probe_strategy(host, ip, strategy, timeout=3.0):
     t0 = time.monotonic()
     try:
         sock.connect((ip, 443))
-        ctx = ssl.create_default_context()
-        # Gerçek TLS el sıkışması yerine ClientHello + ServerHello zamanlaması + sertifika doğrulaması:
-        # Standart Python ssl.wrap_socket ClientHello'yu parçalamaz; bu yüzden proxy ile aynı
-        # yöntemle ClientHello'yu parçalayıp ServerHello (0x16) cevabını ölçeriz, ardından
-        # servis aşamasında tam TLS doğrulaması yaparız.
+        # Yalnızca ilk TLS kaydını ölçer, sertifikayı veya HTTP yanıtını doğrulamaz.
         # Basit minimal TLS 1.2/1.3 ClientHello oluştur:
         hello_body = build_minimal_client_hello(host)
         hdr = b"\x16\x03\x01" + struct.pack("!H", len(hello_body))
@@ -697,6 +697,7 @@ def run_proxy(port=443, mode="auto", services=("Discord", "Roblox")):
 
 
 def diagnose(services=("Discord", "Roblox")):
+    target = TEST_ENDPOINTS[services[0]][0]
     print("# İnternet ve DNS")
     dns_ok = 0
     best_ip = None
@@ -704,7 +705,7 @@ def diagnose(services=("Discord", "Roblox")):
         idx = next(i for i, (n, _) in enumerate(RESOLVERS) if n == name)
         t0 = time.monotonic()
         try:
-            ips, _ = query_one_resolver(idx, "discord.com", 1, timeout=3.0)
+            ips, _ = query_one_resolver(idx, target, 1, timeout=3.0)
             ms = int((time.monotonic() - t0) * 1000)
             if ips:
                 print(f"[+] {name}: {ms} ms")
@@ -721,7 +722,7 @@ def diagnose(services=("Discord", "Roblox")):
         return 5
 
     print("# Yöntemler")
-    times = probe_all("discord.com", best_ip)
+    times = probe_all(target, best_ip)
     best_idx = -1
     best_ms = 10**9
     for i, strat in enumerate(STRATEGIES):
@@ -737,8 +738,26 @@ def diagnose(services=("Discord", "Roblox")):
         print("[!] Hiçbir yöntem bu hatta geçemedi.")
         return 6
 
+    print("# Servisler (ilk TLS yanıtı)")
+    failed = []
+    for service in services:
+        for host in TEST_ENDPOINTS[service]:
+            if host == target:
+                ms = best_ms
+            else:
+                ips = resolve_host(host)
+                ms = probe_strategy(host, ips[0], STRATEGIES[best_idx]) if ips else -1
+            if ms < 0:
+                failed.append(host)
+                print(f"[!] {service} · {host}: yanıt yok")
+            else:
+                print(f"[+] {service} · {host}: {ms} ms")
+    print("[i] Bu test oturum açmayı veya sayfa yüklemeyi doğrulamaz.")
+    if failed:
+        print(f"[!] {len(failed)} adresten ilk TLS yanıtı alınamadı.")
+        return 6
     save_learned(best_idx)
-    print(f"# Sonuç\n[+] Her şey yolunda. Hattına en uygun yöntem: {STRATEGIES[best_idx]} ({best_ms} ms)")
+    print(f"# Sonuç\n[+] Seçilen yöntem: {STRATEGIES[best_idx]} ({best_ms} ms)")
     return 0
 
 

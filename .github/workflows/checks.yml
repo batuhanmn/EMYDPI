@@ -11,17 +11,25 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - shell: powershell
         run: ./tests/tls-flight.ps1
+      - shell: powershell
+        run: ./tests/update-attempts.ps1
+      - shell: powershell
+        run: ./tests/wattpad.ps1
+      - shell: powershell
+        run: ./tests/gui-log.ps1
+      - shell: powershell
+        run: ./tests/relay-memory.ps1 -Connections 16
       - shell: pwsh
         run: ./tests/tls-flight-live.ps1
   linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - run: |

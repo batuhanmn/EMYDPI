@@ -9,3 +9,5 @@ emydpi-strategy.txt
 emydpi-dns.txt
 emydpi-rapor.txt
 emydpi-sysdns.json
+
+node_modules/

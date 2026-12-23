@@ -91,7 +91,7 @@ EMYDPI'de **11 yöntem** vardır:
 ağdadır. Bu durumda proxy yöntem değiştirmez. Wi-Fi değişimi, modem yeniden başlaması gibi ağ değişiklikleri
 algılanır ve öğrenilenler yenilenir.
 
-**Cloudflare öncelikli şifreli DNS (NRPT + DoH):** Kurulum, Windows'un NRPT özelliğiyle yalnızca Discord ve Roblox
+**Cloudflare öncelikli şifreli DNS (NRPT + DoH):** Kurulum, Windows'un NRPT özelliğiyle yalnızca seçilen servislerin (Discord, Roblox, Wattpad)
 DNS sorgularını EMYDPI'nin yerel DNS sunucusuna (`127.53.53.53`) yönlendirir; sistemin genel DNS ayarına ve diğer
 sitelere dokunmaz. Gerçek IP'ler **7 DoH ve 2 UDP** sunucusundan çözülür: Cloudflare (`1.1.1.1`, `1.0.0.1`,
 `162.159.36.1`, `162.159.46.1`), Google (`8.8.8.8`, `8.8.4.4`), AdGuard (`94.140.14.140`) ve Quad9 (şifresiz UDP, `9.9.9.10:9953`,
@@ -193,36 +193,15 @@ olarak **çalışmaz**.
 Ekranda hiçbir pencere veya simge görünmez. Çalıştığını görmek istersen `EMYDPI.bat` durum ekranına ya da
 Görev Yöneticisi → Ayrıntılar'daki `powershell.exe`'ye bakabilirsin.
 
-## 6. Performans: bilgisayarı yorar mı?
+## 6. Bellek kullanımını nasıl kontrol ederim?
 
-**Hayır.** Aşağıdaki değerler 28 çekirdekli bir Windows 11 bilgisayarda gerçek ölçümlerdir:
+Windows’ta arayüz ve proxy ayrı PowerShell işlemlerinde çalışır. Bağlantı testinde ayrıca geçici bir işlem açılır. Arayüzü kapattığında kurulu proxy arka planda çalışmaya devam eder.
 
-| Durum | CPU | RAM |
-|---|---|---|
-| Boşta (bağlantı beklerken) | **%0** | ~7 MB fiziksel RAM |
-| 1 saat normal Discord kullanımı | toplam **2,7 saniye** CPU (ortalama %0,0025) | ~7 MB fiziksel RAM |
-| 100 eşzamanlı bağlantı | 0,5 saniye CPU, hepsi 2,8 saniyede başarılı | ~85 MB |
-| 102 MB dosya indirme, tam hız | tüm işlemcinin **%0,28**'i | ~85 MB |
+Görev Yöneticisi → Ayrıntılar ekranında **Komut satırı** sütununu aç. `emydpi-gui.ps1` arayüzü, `emydpi-proxy.ps1` proxy’yi gösterir. Tüm PowerShell işlemlerini toplamak başka uygulamaları da kapsayabilir.
 
-| Hız testi (102 MB Discord kurulum dosyası) | Hız |
-|---|---|
-| Doğrudan | 8,0 MB/sn |
-| EMYDPI proxy üzerinden | 9,7 MB/sn |
-
-Yani proxy hızı düşürmüyor; sınır internet hattının kendisi.
-
-**Neden bu kadar hafif?**
-
-- Proxy sadece bağlantının **ilk paketini** işler (birkaç yüz bayt). Sonrasında baytları hiçbir işlem yapmadan bir
-  taraftan diğerine kopyalar.
-- Şifreleme/şifre çözme **yapmaz**. CPU'yu en çok yoran şey budur ve EMYDPI'de yoktur.
-- Bağlantı yokken iş parçacıkları uyur, sürekli çalışan bir döngü yoktur.
-- Görüntülü sohbet, oyun içi ses ve Roblox oyun trafiği (UDP) proxy'den hiç geçmez.
-- Windows boşta duran programın belleğini zamanla serbest bırakır. Görev Yöneticisi'nde "ayrılmış" bellek ~70 MB
-  görünse de bunun büyük kısmı PowerShell/.NET çalışma ortamıdır ve fiziksel RAM'de yer kaplamaz.
-
-**Ping'i etkiler mi?** Hayır. Proxy aynı bilgisayarda çalışır (127.0.0.1); araya eklenen gecikme mikrosaniye
-düzeyindedir. VPN'den farklı olarak trafik başka bir ülkedeki sunucuya gitmez.
+- Belleği karşılaştırırken her ölçümde aynı sütunu kullan. Çalışma kümesi (WS) fiziksel bellekteki sayfaları, özel baytlar (Private Bytes) işlem için ayrılan özel belleği gösterir. Bu iki değer toplanmaz.
+- Bellek sürekli artıyorsa işlem adını, sürümü, arayüz açıkken ve kapatıldıktan birkaç dakika sonraki değerleri bildir. Komut satırını paylaşmana gerek yok.
+- Geliştiriciler kaynak kodundaki `tests/relay-memory.ps1` ile yerel bağlantı yükünü, `tests/gui-log.ps1` ile günlük ekranının yenilenmesini sınayabilir. Yerel test sonuçları gerçek Discord trafiğine veya tüm bilgisayarlara genellenemez.
 
 ## 7. Güvenlik: ne yapar, ne yapmaz?
 

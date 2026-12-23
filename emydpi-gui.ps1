@@ -3,7 +3,7 @@
 param([switch]$NoElevate)
 
 $ErrorActionPreference = 'Stop'
-$Version = '2.4.0'
+$Version = '2.4.1'
 $Dir     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Main    = Join-Path $Dir 'emydpi.ps1'
 $LogFile = Join-Path $Dir 'emydpi.log'
@@ -269,12 +269,15 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
           </Border>
 
           <Grid Grid.Row="2" Margin="0,16,0,0">
-            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
             <ToggleButton x:Name="CbDiscord" Style="{StaticResource Switch}" IsChecked="True" AutomationProperties.Name="Discord">
-              <StackPanel><TextBlock Text="Discord" Style="{StaticResource H2}"/><TextBlock Text="Mesaj, resim, sesli sohbet" Style="{StaticResource FactName}" Margin="0,2,0,0"/></StackPanel>
+              <StackPanel><TextBlock Text="Discord" Style="{StaticResource H2}"/><TextBlock Text="Mesaj ve ses" Style="{StaticResource FactName}" Margin="0,2,0,0"/></StackPanel>
             </ToggleButton>
             <ToggleButton x:Name="CbRoblox" Grid.Column="2" Style="{StaticResource Switch}" IsChecked="True" AutomationProperties.Name="Roblox">
-              <StackPanel><TextBlock Text="Roblox" Style="{StaticResource H2}"/><TextBlock Text="Giriş, site, oyuna katılma" Style="{StaticResource FactName}" Margin="0,2,0,0"/></StackPanel>
+              <StackPanel><TextBlock Text="Roblox" Style="{StaticResource H2}"/><TextBlock Text="Giriş ve oyun" Style="{StaticResource FactName}" Margin="0,2,0,0"/></StackPanel>
+            </ToggleButton>
+            <ToggleButton x:Name="CbWattpad" Grid.Column="4" Style="{StaticResource Switch}" IsChecked="False" AutomationProperties.Name="Wattpad">
+              <StackPanel><TextBlock Text="Wattpad" Style="{StaticResource H2}"/><TextBlock Text="Hikâye ve kapak" Style="{StaticResource FactName}" Margin="0,2,0,0"/></StackPanel>
             </ToggleButton>
           </Grid>
 
@@ -312,7 +315,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
           <Border Grid.Row="1" Background="{StaticResource Side}" CornerRadius="10" Padding="18,14,8,14">
             <ScrollViewer x:Name="TestScroll" VerticalScrollBarVisibility="Auto" Focusable="False">
               <StackPanel x:Name="TestList" Margin="0,0,10,0">
-                <TextBlock Style="{StaticResource Sub}" Text="Discord veya Roblox açılmıyorsa, yavaşsa ya da operatör değiştirdiysen testi başlat."/>
+                <TextBlock Style="{StaticResource Sub}" Text="Seçtiğin servis açılmıyorsa, yavaşsa ya da operatör değiştirdiysen testi başlat."/>
               </StackPanel>
             </ScrollViewer>
           </Border>
@@ -406,11 +409,12 @@ $xaml.SelectNodes('//*[@*[local-name()="Name"]]') | ForEach-Object {
     $n = $_.Attributes | Where-Object { $_.LocalName -eq 'Name' -and $_.Prefix -eq 'x' } | Select-Object -First 1
     if ($n) { $ui[$n.Value] = $win.FindName($n.Value) }
 }
+$xaml = $null
 $ui.VerText.Text = "Sürüm $Version"
 
 $brushes = @{}
 function Brush([string]$hex) {
-    if (-not $brushes[$hex]) { $brushes[$hex] = New-Object Windows.Media.SolidColorBrush ([Windows.Media.ColorConverter]::ConvertFromString($hex)) }
+    if (-not $brushes[$hex]) { $brushes[$hex] = New-Object Windows.Media.SolidColorBrush ([Windows.Media.ColorConverter]::ConvertFromString($hex)); $brushes[$hex].Freeze() }
     $brushes[$hex]
 }
 function Icon([int]$code) { [string][char]$code }
@@ -502,7 +506,7 @@ function Read-New($j) {
     } catch { return '' }
 }
 function Emit-Line($j, [string]$l) {
-    $j.All += "$l`n"
+    $null = $j.All.AppendLine($l)
     if ($j.Panel) { Add-Row $j.Panel $j.Scroll $l -Split:$j.Split }
 }
 
@@ -521,7 +525,9 @@ $timer.Add_Tick({
         $timer.Stop()
         $script:job = $null
         if ($j.Panel) { Set-Busy $false }
-        & $j.Done $j.P.ExitCode $j.All $err
+        $exitCode = $j.P.ExitCode
+        $j.P.Dispose()
+        & $j.Done $exitCode ($j.All.ToString()) $err
         if (-not $script:job -and $script:queue) { $q = $script:queue; $script:queue = $null; & $q }
     }
 })
@@ -538,7 +544,7 @@ function Start-Emy([string]$argLine, [scriptblock]$done, $panel, $scroll, [switc
            -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$Main`" $argLine"
     $null = $p.Handle   # ExitCode okunabilsin diye
     if ($panel) { $panel.Children.Clear(); Set-Busy $true }
-    $script:job = @{ P = $p; Out = $out; Err = $err; Pos = 0; Partial = ''; All = ''; Done = $done; Panel = $panel; Scroll = $scroll
+    $script:job = @{ P = $p; Out = $out; Err = $err; Pos = 0; Partial = ''; All = [Text.StringBuilder]::new(); Done = $done; Panel = $panel; Scroll = $scroll
                      Split = [bool]$Split; Dec = (New-Object Text.UTF8Encoding $false).GetDecoder() }
     $timer.Start()
 }
@@ -546,7 +552,7 @@ function Start-Emy([string]$argLine, [scriptblock]$done, $panel, $scroll, [switc
 $script:busy = $false
 function Set-Busy([bool]$busy) {
     $script:busy = $busy
-    foreach ($b in 'InstallBtn', 'PowerBtn', 'CbDiscord', 'CbRoblox', 'UninstallBtn', 'TestBtn', 'ModePanel', 'CfDnsBtn') { $ui[$b].IsEnabled = -not $busy }
+    foreach ($b in 'InstallBtn', 'PowerBtn', 'CbDiscord', 'CbRoblox', 'CbWattpad', 'UninstallBtn', 'TestBtn', 'ModePanel', 'CfDnsBtn') { $ui[$b].IsEnabled = -not $busy }
     $win.Cursor = $(if ($busy) { [Windows.Input.Cursors]::AppStarting } else { $null })
     if ($busy) { $ui.ApplyBtn.IsEnabled = $false } else { Update-Buttons }
 }
@@ -596,6 +602,7 @@ function Get-Selected {
     $svc = @()
     if ($ui.CbDiscord.IsChecked) { $svc += 'Discord' }
     if ($ui.CbRoblox.IsChecked)  { $svc += 'Roblox' }
+    if ($ui.CbWattpad.IsChecked) { $svc += 'Wattpad' }
     return $svc
 }
 function Is-Installed { $s = $script:status; return [bool]($s -and $s.task -and ($s.hosts -or $s.dns)) }
@@ -650,7 +657,7 @@ function Show-Status($s) {
     if ($script:firstStatus) {
         $script:firstStatus = $false
         $svc = @($s.services)
-        if ($svc.Count) { $ui.CbDiscord.IsChecked = $svc -contains 'Discord'; $ui.CbRoblox.IsChecked = $svc -contains 'Roblox' }
+        if ($svc.Count) { $ui.CbDiscord.IsChecked = $svc -contains 'Discord'; $ui.CbRoblox.IsChecked = $svc -contains 'Roblox'; $ui.CbWattpad.IsChecked = $svc -contains 'Wattpad' }
         if ($m) { foreach ($rb in $ui.ModePanel.Children) { if ($rb.Tag -eq $m) { $rb.IsChecked = $true } } }
     }
     Update-Last
@@ -664,7 +671,7 @@ function Refresh-Status {
             $json = ($all -split "`n" | Where-Object { $_.Trim().StartsWith('{') } | Select-Object -Last 1)
             Show-Status ($json | ConvertFrom-Json)
         } catch {
-            Set-State '#A8323A' 0xE7BA 'Durum okunamadı' 'PowerShell engelleniyor olabilir. EMYDPI klasörünü antivirüsün güvenilenler listesine ekleyip pencereyi yeniden aç.'
+            Set-State '#A8323A' 0xE7BA 'Durum okunamadı' 'Windows Güvenliği koruma geçmişini ve PowerShell hata kaydını kontrol et.'
         }
     }
 }
@@ -672,14 +679,21 @@ function Refresh-Status {
 # ---------------- günlük ----------------
 $script:logOnlyBad = $false
 $script:logStamp = ''
-function Read-Log {
+$script:lastStamp = $null
+$script:visibleRows = @()
+function Get-LogStamp {
+    $fi = [IO.FileInfo]::new($LogFile)
+    if ($fi.Exists) { return "$($fi.Length)/$($fi.LastWriteTimeUtc.Ticks)" }
+    return 'missing'
+}
+function Read-Log([int]$max = 64KB) {
     if (-not (Test-Path $LogFile)) { return @() }
     try {
         $fs = [IO.File]::Open($LogFile, 'Open', 'Read', 'ReadWrite')
         try {
-            $max = 64KB
             if ($fs.Length -gt $max) { $null = $fs.Seek(-$max, 'End') }
-            $txt = (New-Object IO.StreamReader ($fs, [Text.Encoding]::UTF8)).ReadToEnd()
+            $reader = [IO.StreamReader]::new($fs, [Text.Encoding]::UTF8)
+            try { $txt = $reader.ReadToEnd() } finally { $reader.Dispose() }
         } finally { $fs.Close() }
         $res = New-Object System.Collections.ArrayList
         foreach ($l in ($txt -split "`r?`n")) {
@@ -772,27 +786,52 @@ function Get-DiscordDiagnostic([DateTimeOffset]$now) {
 }
 
 function Update-Last {
-    $l = @(Read-Log)
+    $stamp = Get-LogStamp
+    if ($stamp -eq $script:lastStamp) { return }
+    $l = @(Read-Log -max 2KB)
+    if (!$l.Count -and $stamp -ne 'missing') { $l = @(Read-Log) }
+    if ($l.Count -or $stamp -eq 'missing') { $script:lastStamp = $stamp }
     if ($l.Count) { $x = $l[-1]; $ui.LastVal.Text = "$($x.T.Substring(0,5))  " + $x.L.Substring(4) } else { $ui.LastVal.Text = 'Henüz kayıt yok' }
 }
 
 function Update-Log([switch]$Force) {
-    $fi = New-Object IO.FileInfo $LogFile
-    $stamp = $(if ($fi.Exists) { "$($fi.Length)" } else { '' })
+    $stamp = Get-LogStamp
     if (-not $Force -and $stamp -eq $script:logStamp) { return }
     $script:logStamp = $stamp
     $all = @(Read-Log)
-    $badCount = @($all | Where-Object { $_.L.StartsWith('[!]') }).Count
-    $okCount  = @($all | Where-Object { $_.L -like '*bağlandı*' }).Count
+    $badCount = 0; $okCount = 0
+    $show = [Collections.Generic.List[object]]::new()
+    foreach ($row in $all) {
+        if ($row.L.StartsWith('[!]')) { $badCount++ }
+        if ($row.L -like '*bağlandı*') { $okCount++ }
+        if (!$script:logOnlyBad -or !$row.L.StartsWith('[+]')) { $show.Add($row) }
+    }
     $ui.LogSum.Text = $(if (-not $all.Count) { 'Proxy çalıştıkça bağlantılar burada görünür.' }
                         elseif ($badCount) { "Son kayıtlarda $okCount bağlantı, $badCount sorun var. Sorunlar sürüyorsa Bağlantı testi'ni çalıştır." }
                         else { "Son $okCount bağlantının hepsi başarılı." })
-    $show = $(if ($script:logOnlyBad) { @($all | Where-Object { -not $_.L.StartsWith('[+]') }) } else { $all })
     $atEnd = $ui.LogScroll.VerticalOffset -ge $ui.LogScroll.ScrollableHeight - 30
-    $ui.LogList.Children.Clear()
-    if (-not $show.Count) { Add-Row $ui.LogList $null $(if ($script:logOnlyBad) { '[+] Kayıtlarda sorun yok.' } else { '[i] Henüz kayıt yok.' }) '' }
+    if (!$show.Count) {
+        $empty = if ($script:logOnlyBad) { '[+] Kayıtlarda sorun yok.' } else { '[i] Henüz kayıt yok.' }
+        $show.Add(@{T=''; L=$empty})
+    }
     $from = [Math]::Max(0, $show.Count - 150)
-    for ($i = $from; $i -lt $show.Count; $i++) { Add-Row $ui.LogList $null $show[$i].L $show[$i].T }
+    $keys = @(for ($i = $from; $i -lt $show.Count; $i++) { $show[$i].T + $show[$i].L })
+    # Yeniden çizmek yerine ekranda kalan satırların WPF nesnelerini koru.
+    $previous = $script:visibleRows
+    $keep = 0
+    if (!$Force -and $previous.Count -eq $ui.LogList.Children.Count) {
+        $start = [Array]::IndexOf($previous, $keys[0])
+        if ($start -ge 0) {
+            while ($keep -lt $keys.Count -and ($start+$keep) -lt $previous.Count -and
+                   $keys[$keep] -ceq $previous[$start+$keep]) { $keep++ }
+            if ($start) { $ui.LogList.Children.RemoveRange(0, $start) }
+        }
+    }
+    if ($ui.LogList.Children.Count -gt $keep) {
+        $ui.LogList.Children.RemoveRange($keep, $ui.LogList.Children.Count - $keep)
+    }
+    for ($i = $from + $keep; $i -lt $show.Count; $i++) { Add-Row $ui.LogList $null $show[$i].L $show[$i].T }
+    $script:visibleRows = $keys
     if ($atEnd -or $Force) { $ui.LogScroll.ScrollToEnd() }
 }
 
@@ -808,11 +847,11 @@ $AfterAction = {
     $close = @{ T = 'Kapat'; S = 'Btn' }
     switch ($code) {
         0 { }
-        2 { Show-Dialog 'Antivirüsün hosts dosyasını koruyor' ("Windows'un hosts dosyası değiştirilemedi.`n`n1. Antivirüsünü (ör. Kaspersky) birkaç dakikalığına duraklat.`n2. İşlemi tekrar dene.`n3. Antivirüsü geri aç.`n`nBu sadece kurulum ve kaldırmada gerekir.") @($close) }
+        2 { Show-Dialog 'hosts dosyasına yazılamadı' "Windows Güvenliği koruma geçmişini ve dosya izinlerini kontrol et.`n`nPaketi resmî sürümün SHA-256 değeriyle doğrula. Yönetilen bir bilgisayarsa yöneticine danış." @($close, $retry) }
         3 { Show-Dialog 'Bu bilgisayarda çalışmaz' (($all -split "`n" | Where-Object { $_ -match '^\[!\]' }) -replace '^\[!\]\s*', '' -join "`n") }
         4 { $who = [regex]::Match($all, 'kullanıyor: (.+)').Groups[1].Value.Trim()
             Show-Dialog '443 portu dolu' "EMYDPI'nin kullandığı 443 portunu başka bir program kullanıyor:`n$who`n`nBu programı kapat, sonra tekrar dene." @($close, $retry) }
-        7 { Show-Dialog 'Proxy başlamadı' "Antivirüsün PowerShell'i engelliyor olabilir.`n`nEMYDPI klasörünü antivirüsün güvenilenler (istisna) listesine ekle ve tekrar dene. Klasör:`n$Dir" @($close, $retry) }
+        7 { Show-Dialog 'Proxy başlamadı' "Günlükte 443 portunu kullanan işlemi ve Windows Güvenliği koruma geçmişini kontrol et.`n`nPaketi resmî sürümün SHA-256 değeriyle doğrula." @($close, $retry) }
         default {
             Add-Row $ui.WorkList $ui.WorkScroll "[!] İşlem tamamlanamadı (kod $code)."
             $first = ($err -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 2) -join ' '
@@ -829,7 +868,7 @@ function Start-Install {
     Start-Emy "-Action install -Services `"$((Get-Selected) -join ',')`" -Mode $(Get-Mode) $script:installFlag" $AfterAction $ui.WorkList $ui.WorkScroll
 }
 function Ask-Install {
-    if (@(Get-Selected).Count -eq 0) { Show-Dialog 'Servis seçmedin' 'Discord veya Roblox''tan en az birini aç.'; return }
+    if (@(Get-Selected).Count -eq 0) { Show-Dialog 'Servis seçmedin' 'En az bir servis seç.'; return }
     $script:installFlag = '-NoPrompt'
     $c = @(); if ($script:status) { $c = @($script:status.conflicts) }
     if ($c.Count) {
@@ -847,6 +886,7 @@ $Pages = @{ NavHome = 'PageHome'; NavTest = 'PageTest'; NavLog = 'PageLog'; NavS
 function Show-Page([string]$nav) {
     foreach ($k in $Pages.Keys) { $ui[$Pages[$k]].Visibility = $(if ($k -eq $nav) { 'Visible' } else { 'Collapsed' }) }
     if ($nav -eq 'NavLog') { Update-Log -Force }
+    elseif ($script:visibleRows.Count) { $ui.LogList.Children.Clear(); $script:visibleRows = @() }
     if ($nav -eq 'NavHome') { if (-not $script:busy) { Show-Work $false }; Update-Last }
 }
 function Go([string]$nav) { if (-not $ui[$nav].IsChecked) { $ui[$nav].IsChecked = $true } }
@@ -856,7 +896,7 @@ foreach ($k in @($Pages.Keys)) { $ui[$k].Add_Checked({ param($s, $e) Show-Page $
 $Help = @(
     @('Discord "Checking for updates" ekranında kalıyor', 'Durum sayfası yeşil mi bak. Değilse Başlat''a bas. Yeşilse Bağlantı testi''ni çalıştır: hattına uyan yöntemi bulur ve kaydeder. Sonra Discord''u tamamen kapatıp aç.'),
     @('Vodafone kullanıyorum, bağlanmıyor', 'Yöntem Otomatik olsun ve Bağlantı testi''ni çalıştır. Yine olmazsa "Sorunu bize bildir" ile raporu gönder; hattında hangi yöntemin geçtiğini rapordan görüyoruz.'),
-    @('Antivirüs uyarı veriyor veya kurulum yarım kalıyor', 'EMYDPI hosts dosyasına birkaç satır ekler, antivirüsler bu dosyayı korur. Kurulum sırasında antivirüsü birkaç dakika duraklat, sonra geri aç.'),
+    @('Antivirüs uyarı veriyor veya kurulum yarım kalıyor', 'Windows Güvenliği koruma geçmişini ve dosya izinlerini kontrol et. Paketi resmî sürümün SHA-256 değeriyle doğrula.'),
     @('GoodbyeDPI, zapret veya SplitWire kullanıyordum', 'İkisi aynı anda çalışamaz. Önce onu kaldır, sonra EMYDPI''de Onar''a bas.'),
     @('Roblox açılmıyor', 'Roblox''u görev yöneticisinden tamamen kapatıp yeniden aç. Durum sayfasında Roblox''un açık olduğundan emin ol.'),
     @('Tarayıcıdan giremiyorum', 'Tarayıcının ayarlarından "Güvenli DNS"i kapat ve tarayıcıyı yeniden başlat.'),
@@ -876,20 +916,22 @@ $ui.InstallBtn.Add_Click({ Ask-Install })
 $ui.ApplyBtn.Add_Click({ Ask-Install })
 $ui.CbDiscord.Add_Click({ Update-Buttons })
 $ui.CbRoblox.Add_Click({ Update-Buttons })
+$ui.CbWattpad.Add_Click({ Update-Buttons })
 $ui.PowerBtn.Add_Click({
     Show-Work $true
     Start-Emy $(if ($script:status.proxy) { '-Action stop' } else { '-Action start' }) $AfterAction $ui.WorkList $ui.WorkScroll
 })
 $ui.UninstallBtn.Add_Click({
-    Show-Dialog 'EMYDPI kaldırılsın mı?' 'Proxy, otomatik başlatma, DNS kuralı ve hosts kayıtları silinir. Discord ve Roblox tekrar engellenir.' @(
+    Show-Dialog 'EMYDPI kaldırılsın mı?' 'Proxy, otomatik başlatma, DNS kuralı ve hosts kayıtları silinir. Seçili servisler normal bağlantını kullanır.' @(
         @{ T = 'Vazgeç'; S = 'Btn' },
         @{ T = 'Kaldır'; S = 'Danger'; A = { Go 'NavHome'; Show-Work $true; Start-Emy '-Action uninstall' $AfterAction $ui.WorkList $ui.WorkScroll } })
 })
 
 $ui.TestBtn.Add_Click({
+    if (@(Get-Selected).Count -eq 0) { Show-Dialog 'Servis seçmedin' 'En az bir servis seç.'; return }
     $ui.CopyBtn.IsEnabled = $false; $ui.IssueBtn.IsEnabled = $false
     $ui.TestBtn.Content = 'Deneniyor...'
-    Start-Emy '-Action test' {
+    Start-Emy "-Action test -Services $((Get-Selected) -join ',')" {
         param($code, $all, $err)
         $ui.TestBtn.Content = 'Yeniden dene'
         if (-not $all.Trim()) { Add-Row $ui.TestList $ui.TestScroll ('[!] Test çalışmadı: ' + (($err -split "`r?`n" | Select-Object -First 2) -join ' ')) }
@@ -952,7 +994,7 @@ $live.Interval = [TimeSpan]::FromSeconds(2)
 $live.Add_Tick({
     if ($script:upd -and $script:upd.H.IsCompleted) {
         try {
-            $tag = [string]($script:upd.P.EndInvoke($script:upd.H) | Select-Object -First 1)
+            $tag = [string](($script:upd.H.GetAwaiter().GetResult() | ConvertFrom-Json).tag_name)
             if ($tag -and [version]($tag.TrimStart('v')) -gt [version]$Version) { $ui.UpdateBtn.Content = "Yeni sürüm: $tag"; $ui.UpdateBtn.Visibility = 'Visible' }
         } catch { }
         $script:upd.P.Dispose(); $script:upd = $null
@@ -962,16 +1004,25 @@ $live.Add_Tick({
     if ($ui.PageHome.Visibility -eq 'Visible') { Update-Last }
 })
 
+$win.Add_Closed({
+    $live.Stop()
+    if ($script:upd) { $script:upd.P.Dispose(); $script:upd = $null }
+})
 $win.Add_ContentRendered({
     Refresh-Status
     $live.Start()
     if (-not $env:EMYDPI_SNAPSHOT) {
-        # GitHub'a sadece "son sürüm kaç?" sorulur, başka veri gönderilmez
-        $ps = [powershell]::Create().AddScript({
+        # Güncelleme kontrolü için ikinci bir PowerShell ortamı açma.
+        $client = $null
+        try {
+            Add-Type -AssemblyName System.Net.Http
             [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]0
-            (Invoke-RestMethod 'https://api.github.com/repos/yigitislamoglu/EMYDPI/releases/latest' -TimeoutSec 6 -UserAgent 'EMYDPI').tag_name
-        })
-        $script:upd = @{ P = $ps; H = $ps.BeginInvoke() }
+            $client = [Net.Http.HttpClient]::new()
+            $client.Timeout = [TimeSpan]::FromSeconds(6)
+            $client.MaxResponseContentBufferSize = 512KB
+            $client.DefaultRequestHeaders.UserAgent.ParseAdd("EMYDPI/$Version")
+            $script:upd = @{ P = $client; H = $client.GetStringAsync('https://api.github.com/repos/yigitislamoglu/EMYDPI/releases/latest') }
+        } catch { if ($client) { $client.Dispose() } }
     }
 })
 

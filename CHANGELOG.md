@@ -1,5 +1,15 @@
 # Değişiklik Günlüğü
 
+## [2.4.1] - 2026-12-23
+
+- Windows Discord güncelleme bağlantılarında yöntemler DNS adresleri arasında daha kapsamlı denenir. Denemeler süre ve sayı sınırını korur.
+- Windows tanısı seçili servisleri ayrı kontrol eder ve yöntem testlerinde en fazla beş DNS adresini inceler.
+- Wattpad seçimi Windows ve Linux'a eklendi. Giriş ve içerik erişimi için kullanıcı hattında doğrulama gerekir.
+- Windows proxy aktarımı ve günlük arayüzünde bellek kullanımı iyileştirildi.
+- Codex için proje becerileri ve ilgili doğrulama testleri eklendi.
+
+Vodafone/KOCNET dahil sağlayıcılarda gerçek istemci açılışı henüz doğrulanmadı. macOS için mevcut beta indirmeleri değişmedi.
+
 ## [2.4.0] - 2026-12-21
 
 - Windows kurulumunda ağ bağdaştırıcısının DNS ayarı korunur. Cloudflare seçeneği Ayarlar bölümünde kalır.
