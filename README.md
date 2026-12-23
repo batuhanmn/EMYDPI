@@ -64,7 +64,7 @@ Hazır servislerin dışında bir alan adını da aynı yoldan geçirebilirsin. 
 
 | Platform | Ekle | Sil | Listele |
 | --- | --- | --- | --- |
-| Windows | Arayüzde **Ek siteler** sayfası → alan adını yaz → **Ekle** (konsolda **[S] Ek siteler**) | aynı sayfada **Sil** | aynı sayfa |
+| Windows | Arayüzde **Ek siteler** sayfası → alan adını yaz → **Ekle** → **Uygula** (konsolda **[S] Ek siteler**) | aynı sayfada **Sil** | aynı sayfa |
 | Linux | `sudo ./emydpi.sh sites add ornek.com` | `sudo ./emydpi.sh sites remove ornek.com` | `./emydpi.sh sites` |
 | macOS | `~/Library/Application Support/EMYDPI/emydpi-sites.txt` dosyasını düzenle, bağlantıyı durdurup yeniden başlat | | |
 

@@ -26,7 +26,10 @@ param(
     [string]$RemoveSite = '',
     # A disabled site stays in the list as a commented-out line and is not redirected.
     [string]$DisableSite = '',
-    [string]$EnableSite = ''
+    [string]$EnableSite = '',
+    # -Action sites: replace the whole list from a file (one domain per line, "# domain" = disabled)
+    # and refresh once. Used by the GUI to apply several changes together.
+    [string]$SitesFrom = ''
 )
 
 # Çıkış kodları: 0 tamam, 1 beklenmeyen hata, 2 hosts engellendi, 3 desteklenmeyen Windows, 4 port dolu,
@@ -733,7 +736,7 @@ switch ($Action) {
         $list = @(Get-CustomSites)
         $off = @(Get-CustomSites -Disabled | Where-Object { $list -notcontains $_ })
         $ops = @(@($AddSite, $RemoveSite, $DisableSite, $EnableSite) | Where-Object { $_ })
-        if (-not $ops.Count) {
+        if (-not $ops.Count -and -not $SitesFrom) {
             $list | ForEach-Object { Write-Host "  $_" }
             $off | ForEach-Object { Write-Host "  $_ (pasif)" }
             if (-not ($list.Count + $off.Count)) { Info 'Ek site yok. Eklemek için: -Action sites -AddSite ornek.com' }
@@ -742,30 +745,53 @@ switch ($Action) {
         if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
             Bad 'Site listesini değiştirmek için yönetici izni gerekir.'; exit 1
         }
-        if ($ops.Count -gt 1) { Bad 'Tek seferde bir işlem yapılabilir.'; exit 1 }
-        $name = ConvertTo-SiteName $ops[0]
-        if (-not $name) { Bad 'Geçerli bir alan adı değil. Örnek: ornek.com'; exit 1 }
-        if ($AddSite -or $EnableSite) {
+        if ($SitesFrom) {
+            if ($ops.Count) { Bad '-SitesFrom başka bir site işlemiyle birlikte kullanılamaz.'; exit 1 }
+            if (-not (Test-Path -LiteralPath $SitesFrom -PathType Leaf)) { Bad 'Liste dosyası bulunamadı.'; exit 1 }
             $zones = @($ServiceZones.Values | ForEach-Object { $_ })
-            if (@($zones | Where-Object { $name -eq $_ -or $name.EndsWith(".$_") }).Count) {
-                Bad "$name zaten bir servisin parçası. Servis seçiminden aç."; exit 1
+            $newOn = @(); $newOff = @()
+            foreach ($l in [IO.File]::ReadAllLines($SitesFrom)) {
+                $raw = $l.Trim()
+                if (-not $raw) { continue }
+                $isOff = $raw.StartsWith('#')
+                $n = ConvertTo-SiteName ($raw.TrimStart('#'))
+                if (-not $n) { if (-not $isOff) { Bad "$raw geçerli bir alan adı değil, atlandı." }; continue }
+                if (@($zones | Where-Object { $n -eq $_ -or $n.EndsWith(".$_") }).Count) { Bad "$n zaten bir servisin parçası, atlandı."; continue }
+                if ($isOff) { if ($newOff -notcontains $n) { $newOff += $n } } elseif ($newOn -notcontains $n) { $newOn += $n }
             }
-            if ($list -contains $name) { Info "$name zaten etkin."; break }
-            if ($EnableSite -and $off -notcontains $name) { Info "$name listede yok."; break }
-            $list += $name
-            $off = @($off | Where-Object { $_ -ne $name })
-            if ($EnableSite) { Ok "$name etkinleştirildi." } else { Ok "$name eklendi." }
-        } elseif ($DisableSite) {
-            if ($off -contains $name) { Info "$name zaten pasif."; break }
-            if ($list -notcontains $name) { Info "$name listede yok."; break }
-            $list = @($list | Where-Object { $_ -ne $name })
-            $off += $name
-            Ok "$name pasif yapıldı."
+            $newOff = @($newOff | Where-Object { $newOn -notcontains $_ })
+            $same = (($newOn | Sort-Object) -join ',') -eq (($list | Sort-Object) -join ',')
+            if ($same -and (($newOff | Sort-Object) -join ',') -eq (($off | Sort-Object) -join ',')) { Info 'Listede değişiklik yok.'; break }
+            $list = $newOn; $off = $newOff
+            Ok "Liste kaydedildi: $($list.Count) etkin, $($off.Count) pasif."
+            # Only disabled entries changed: nothing to refresh
+            if ($same) { Save-CustomSites $list $off; break }
         } else {
-            if ($list -notcontains $name -and $off -notcontains $name) { Info "$name listede yok."; break }
-            $list = @($list | Where-Object { $_ -ne $name })
-            $off = @($off | Where-Object { $_ -ne $name })
-            Ok "$name silindi."
+            if ($ops.Count -gt 1) { Bad 'Tek seferde bir işlem yapılabilir.'; exit 1 }
+            $name = ConvertTo-SiteName $ops[0]
+            if (-not $name) { Bad 'Geçerli bir alan adı değil. Örnek: ornek.com'; exit 1 }
+            if ($AddSite -or $EnableSite) {
+                $zones = @($ServiceZones.Values | ForEach-Object { $_ })
+                if (@($zones | Where-Object { $name -eq $_ -or $name.EndsWith(".$_") }).Count) {
+                    Bad "$name zaten bir servisin parçası. Servis seçiminden aç."; exit 1
+                }
+                if ($list -contains $name) { Info "$name zaten etkin."; break }
+                if ($EnableSite -and $off -notcontains $name) { Info "$name listede yok."; break }
+                $list += $name
+                $off = @($off | Where-Object { $_ -ne $name })
+                if ($EnableSite) { Ok "$name etkinleştirildi." } else { Ok "$name eklendi." }
+            } elseif ($DisableSite) {
+                if ($off -contains $name) { Info "$name zaten pasif."; break }
+                if ($list -notcontains $name) { Info "$name listede yok."; break }
+                $list = @($list | Where-Object { $_ -ne $name })
+                $off += $name
+                Ok "$name pasif yapıldı."
+            } else {
+                if ($list -notcontains $name -and $off -notcontains $name) { Info "$name listede yok."; break }
+                $list = @($list | Where-Object { $_ -ne $name })
+                $off = @($off | Where-Object { $_ -ne $name })
+                Ok "$name silindi."
+            }
         }
         Save-CustomSites $list $off
         if (-not ((Hosts-Active) -or (Get-DnsRules).Count)) { Info 'EMYDPI kurulu değil. Liste, Kur / Onar sırasında uygulanacak.'; break }
