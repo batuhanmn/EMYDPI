@@ -27,7 +27,7 @@ using System.Threading.Tasks;
 
 public static class EmyProxy
 {
-    public const string Version = "2.4.2";
+    public const string Version = "2.4.3";
 
     static readonly object LogLock = new object();
     static string LogPath, StatePath, DnsPath;
@@ -1115,7 +1115,41 @@ public static class EmyProxy
     static bool PreferMeasured(int candidate, int candidateMs, int current, int currentMs)
     {
         // Küçük ölçüm dalgalanmalarında yöntem değiştirme.
-        return StrategyScore(candidate, candidateMs) + 40 < StrategyScore(current, currentMs);
+        int currentScore = StrategyScore(current, currentMs);
+        return StrategyScore(candidate, candidateMs) + Math.Max(40, currentScore / 5) < currentScore;
+    }
+
+    static int MeasuredPair(int first, int second)
+    {
+        return first < 0 || second < 0 ? -1 : Math.Max(first, second);
+    }
+
+    // Çalışan kayıtlı yöntemi koru; kısa aday listesini aynı adres üzerinde ölç.
+    // Yeni yöntem ancak iki başarılı ölçümde de belirgin biçimde hızlıysa seçilir.
+    static int RecheckResponsive(string host, string ip, int current, int firstMs)
+    {
+        string[] names = new string[] { "splitsni", "split2", "tlsrec", "tlsrecmid", "tlsrec2" };
+        int[] measured = ProbeAll(host, ip, names);
+        int currentMs = MeasuredPair(firstMs, Probe(host, ip, Strategies[current]));
+        if (currentMs < 0) return current;
+        List<int> candidates = new List<int>();
+        for (int i = 0; i < names.Length; i++)
+        {
+            int id = Array.IndexOf(Strategies, names[i]);
+            if (id >= 0 && id != current && measured[i] >= 0 && PreferMeasured(id, measured[i], current, currentMs))
+                candidates.Add(i);
+        }
+        candidates.Sort(delegate(int a, int b) {
+            return StrategyScore(Array.IndexOf(Strategies, names[a]), measured[a]).CompareTo(
+                StrategyScore(Array.IndexOf(Strategies, names[b]), measured[b]));
+        });
+        foreach (int i in candidates)
+        {
+            int id = Array.IndexOf(Strategies, names[i]);
+            int ms = MeasuredPair(measured[i], Probe(host, ip, names[i]));
+            if (ms >= 0 && PreferMeasured(id, ms, current, currentMs)) return id;
+        }
+        return current;
     }
 
     static bool IsDeadForHost(string host, int idx)
@@ -1197,8 +1231,9 @@ public static class EmyProxy
                     if (r >= 0)
                     {
                         if (ShouldRecheck(previousMethod)) { previousMs = r; break; }
-                        SaveLearned(previousMethod);
-                        Log("[+] Bağlantı hazır · yöntem: " + Strategies[Learned] + " · " + r + " ms");
+                        int responsive = RecheckResponsive(host, ips[t % ips.Length], previousMethod, r);
+                        SaveLearned(responsive);
+                        Log("[+] Bağlantı hazır · yöntem: " + Strategies[Learned] + (responsive == previousMethod ? " · " + r + " ms" : " · yeniden ölçüldü"));
                         lastTune = DateTime.Now;
                         return;
                     }

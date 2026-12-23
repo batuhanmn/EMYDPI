@@ -1,5 +1,12 @@
 # Değişiklik Günlüğü
 
+## [2.4.3] - 2026-12-23
+
+- Windows proxy başlatma yalnızca zamanlanmış görev üzerinden yapılır. Eksik veya eski görev onarılır, önceki görevin durması beklenir.
+- Otomatik seçim, kayıtlı yöntem çalışırken hızlı adayları yeniden ölçer. Yöntem değişikliği iki başarılı ölçüm ve belirgin süre farkı gerektirir.
+- Linux tanısı sertifika ve HTTP yanıtını doğrular. Arka plan seçiminde ölçümler yeniden kontrol edilir ve yerel aktarım bir iş parçacığı daha az kullanır. Kurulum mevcut systemd servisini yeniden başlatır.
+- Ölçülen süre HTTPS bağlantı kurulumuna aittir. Oyun içi ping ve sağlayıcıya özgü istemci sonuçları gerçek hat üzerinde doğrulanmalıdır.
+
 ## [2.4.2] - 2026-12-23
 
 - Windows arka plan görevi doğrudan PowerShell ile başlatılır. Görev ayarları geçerli yeniden başlatma sınırlarını kullanır.

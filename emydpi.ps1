@@ -1,4 +1,4 @@
-﻿# EMYDPI v2.4.2 - Discord, Roblox ve Wattpad için yerel DPI/DNS atlatma
+﻿# EMYDPI v2.4.3 - Discord, Roblox ve Wattpad için yerel DPI/DNS atlatma
 # https://github.com/yigitislamoglu/EMYDPI  (MIT)
 # 1) hosts     : seçilen servislerin alan adları -> 127.0.0.1
 # 2) DNS kuralı: sadece bu servislerin DNS sorguları EMYDPI'ye gelir, cevap şifreli DNS'ten (önce Cloudflare) verilir
@@ -330,21 +330,36 @@ function Get-TaskHealth($task, [string]$proxyPath) {
         ([string]$actions[0].Arguments).IndexOf($fileArg, [StringComparison]::OrdinalIgnoreCase) -lt 0) { return 'action' }
     $triggers = @($task.Triggers | Where-Object { $_.Enabled -ne $false -and $_.CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger' })
     if (-not $triggers.Count) { return 'trigger' }
-    if ($task.Settings.RestartCount -gt 255) { return 'settings' }
+    if ($task.Settings.RestartCount -gt 255 -or $task.Settings.ExecutionTimeLimit -ne 'PT0S' -or
+        $task.Settings.StopIfGoingOnBatteries -eq $true -or $task.Settings.DisallowStartIfOnBatteries -eq $true) { return 'settings' }
     return ''
 }
 
 function New-ProxyTaskSettings {
     New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries `
-        -DontStopIfGoingOnBatteries -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
+        -DontStopIfGoingOnBatteries -StartWhenAvailable -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
 }
 
-function Start-Proxy {
+function Wait-ProxyTaskStopped {
+    for ($i = 0; $i -lt 32; $i++) {
+        $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+        if (($null -eq $task -or [string]$task.State -notin @('Running', 'Queued')) -and -not (Proxy-Running)) { return $true }
+        Start-Sleep -Milliseconds 250
+    }
+    return $false
+}
+
+function Start-Proxy([string[]]$SelectedServices = @(Get-InstalledServices)) {
+    # Yalnızca zamanlayıcı başlatsın. Arayüze bağlı bir alt işlem pencere kapanınca kaybolabilir.
     Stop-Proxy
-    $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     try {
-        if (-not (Get-TaskHealth $task $ProxyPs1)) { Start-ScheduledTask -TaskName $TaskName -ErrorAction Stop }
-        else { Start-Process -FilePath $ProxyExe -WindowStyle Hidden -ArgumentList (Get-ProxyArgs) -ErrorAction Stop | Out-Null }
+        if (-not (Wait-ProxyTaskStopped)) { Bad 'Önceki proxy görevi durmadı. Onar seçeneğini kullan.'; return $false }
+        $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+        if (Get-TaskHealth $task $ProxyPs1) {
+            if (-not $SelectedServices.Count) { Bad 'Kurulu servis bulunamadı. Önce Kur / Onar seçeneğini kullan.'; return $false }
+            Register-Task $SelectedServices
+        }
+        Start-ScheduledTask -TaskName $TaskName -ErrorAction Stop
     } catch { Bad ("Proxy başlatılamadı: " + $_.Exception.Message); return $false }
     for ($i = 0; $i -lt 40; $i++) {
         Start-Sleep -Milliseconds 500
@@ -358,9 +373,22 @@ function Start-Proxy {
     return $false
 }
 
+function Get-InteractiveTaskUser {
+    # UAC farklı yönetici kimliğiyle açılmışsa görevi oturumun masaüstü kullanıcısına bağla.
+    $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+    $shells = @(Get-CimInstance Win32_Process -Filter "Name='explorer.exe' AND SessionId=$session" -ErrorAction SilentlyContinue)
+    foreach ($shell in $shells) {
+        try {
+            $owner = Invoke-CimMethod -InputObject $shell -MethodName GetOwner -ErrorAction Stop
+            if ($owner.ReturnValue -eq 0 -and $owner.User -and $owner.Domain) { return "$($owner.Domain)\$($owner.User)" }
+        } catch { }
+    }
+    return [Security.Principal.WindowsIdentity]::GetCurrent().Name
+}
+
 function Register-Task([string[]]$SelectedServices) {
     $act       = New-ScheduledTaskAction -Execute $ProxyExe -Argument (Get-ProxyArgs $SelectedServices) -WorkingDirectory $Dir
-    $user      = "$env:USERDOMAIN\$env:USERNAME"
+    $user      = Get-InteractiveTaskUser
     $trigger   = New-ScheduledTaskTrigger -AtLogOn -User $user
     $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
     $settings  = New-ProxyTaskSettings
@@ -560,7 +588,7 @@ switch ($Action) {
 
         Step 'Proxy'
         if ($Mode -ne 'auto') { Info "Yöntem elle seçildi: $Mode. Sorun yaşarsan Otomatik'e dön." }
-        if (-not (Start-Proxy)) { if (-not $hostsOk) { Show-HostsBlocked }; exit 7 }
+        if (-not (Start-Proxy $svc)) { if (-not $hostsOk) { Show-HostsBlocked }; exit 7 }
 
         Step 'Servis DNS kuralları'
         $dnsOk = $false
