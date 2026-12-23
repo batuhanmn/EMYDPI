@@ -21,7 +21,7 @@ import threading
 import time
 import urllib.request
 
-VERSION = "2.4.2"
+VERSION = "2.4.3"
 STATE_VERSION = "v9:"
 
 BEGIN_MARK = "# >>> EMYDPI BASLANGIC (otomatik - elle duzenlemeyin)"
@@ -529,25 +529,95 @@ def send_client_hello(sock, hdr, body, name_off, name_len, strategy):
 
 
 def probe_strategy(host, ip, strategy, timeout=3.0):
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sock.settimeout(timeout)
+    # Tam TLS doğrulaması ve HTTP yanıtı ile bağlantı kurulum süresini ölç.
     t0 = time.monotonic()
     try:
-        sock.connect((ip, 443))
-        # Yalnızca ilk TLS kaydını ölçer, sertifikayı veya HTTP yanıtını doğrulamaz.
-        # Basit minimal TLS 1.2/1.3 ClientHello oluştur:
-        hello_body = build_minimal_client_hello(host)
-        hdr = b"\x16\x03\x01" + struct.pack("!H", len(hello_body))
-        _, noff, nlen = parse_sni(hello_body)
-        send_client_hello(sock, hdr, hello_body, noff, nlen, strategy)
-        resp = sock.recv(5)
-        if len(resp) >= 1 and resp[0] == 0x16:
-            return int((time.monotonic() - t0) * 1000)
+        incoming, outgoing = ssl.MemoryBIO(), ssl.MemoryBIO()
+        tls = ssl.create_default_context().wrap_bio(incoming, outgoing, server_hostname=host)
+        try:
+            tls.do_handshake()
+        except ssl.SSLWantReadError:
+            pass
+        hello = outgoing.read()
+        length = int.from_bytes(hello[3:5], "big")
+        body = hello[5:5 + length]
+        name, offset, size = parse_sni(body)
+        if name != host:
+            return -1
+        with socket.create_connection((ip, 443), timeout=timeout) as sock:
+            send_client_hello(sock, hello[:5], body, offset, size, strategy)
+            sock.sendall(hello[5 + length:])
+            sent = False
+            response = bytearray()
+            while time.monotonic() - t0 < timeout:
+                try:
+                    if not sent:
+                        tls.do_handshake()
+                        tls.write(f"HEAD / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode())
+                        sent = True
+                    data = tls.read(256)
+                    if not data:
+                        return -1
+                    response.extend(data)
+                    if b"\n" in response or len(response) >= 256:
+                        return int((time.monotonic() - t0) * 1000) if re.match(rb"HTTP/1\.[01] [1-5]\d\d ", response) else -1
+                except ssl.SSLWantReadError:
+                    pending = outgoing.read()
+                    if pending:
+                        sock.sendall(pending)
+                    remaining = timeout - (time.monotonic() - t0)
+                    if remaining <= 0:
+                        return -1
+                    sock.settimeout(remaining)
+                    data = sock.recv(32768)
+                    if not data:
+                        return -1
+                    incoming.write(data)
         return -1
     except Exception:
         return -1
-    finally:
-        sock.close()
+
+
+def responsive_choice(current, current_ms, samples):
+    if current_ms < 0:
+        return current
+    def score(name, ms):
+        penalty = 25 if "oob" in name else 0
+        penalty += 30 if name == "frag" else 10 if name in ("recfrag", "multi") else 0
+        return ms + penalty
+    current_score = score(current, current_ms)
+    best, best_score = current, current_score
+    for name, (first, second) in samples.items():
+        if name not in STRATEGIES or min(first, second) < 0:
+            continue
+        candidate_score = score(name, max(first, second))
+        if candidate_score < best_score:
+            best, best_score = name, candidate_score
+    return best if best_score + max(40, current_score // 5) < current_score else current
+
+
+def recheck_responsive(services):
+    global LEARNED_IDX
+    with HOST_LOCK:
+        current = STRATEGIES[LEARNED_IDX]
+    host = TEST_ENDPOINTS[services[0]][0]
+    ips = resolve_host(host)
+    if not ips:
+        return
+    names = list(dict.fromkeys([current, "splitsni", "split2", "tlsrec", "tlsrecmid", "tlsrec2"]))
+    def measure(name):
+        first = probe_strategy(host, ips[0], name)
+        return first, probe_strategy(host, ips[0], name) if first >= 0 else -1
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        samples = dict(zip(names, pool.map(measure, names)))
+    first, second = samples.pop(current)
+    current_ms = max(first, second) if min(first, second) >= 0 else -1
+    selected = responsive_choice(current, current_ms, samples)
+    with HOST_LOCK:
+        if selected == current or STRATEGIES[LEARNED_IDX] != current:
+            return
+        LEARNED_IDX = STRATEGIES.index(selected)
+        save_learned(LEARNED_IDX)
 
 
 def build_minimal_client_hello(host):
@@ -608,10 +678,19 @@ def relay_pipe(src, dst):
             pass
 
 
+def relay_connection(client, remote):
+    # İndirme mevcut iş parçacığında, yükleme tek yardımcı iş parçacığında ilerler.
+    upload = threading.Thread(target=relay_pipe, args=(client, remote), daemon=True)
+    upload.start()
+    relay_pipe(remote, client)
+    upload.join()
+
+
 def handle_client(client_sock, allowed_suffixes, mode):
     global LEARNED_IDX
     remote = None
     try:
+        client_sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         client_sock.settimeout(5.0)
         hdr = read_exact(client_sock, 5)
         if not hdr or hdr[0] != 0x16:
@@ -679,12 +758,7 @@ def handle_client(client_sock, allowed_suffixes, mode):
             log(f"[+] {host} bağlandı · {strat}")
         client_sock.settimeout(None)
         remote.settimeout(None)
-        t1 = threading.Thread(target=relay_pipe, args=(client_sock, remote), daemon=True)
-        t2 = threading.Thread(target=relay_pipe, args=(remote, client_sock), daemon=True)
-        t1.start()
-        t2.start()
-        t1.join()
-        t2.join()
+        relay_connection(client_sock, remote)
     except Exception:
         pass
     finally:
@@ -732,6 +806,8 @@ def run_proxy(port=443, mode="auto", services=("Discord", "Roblox")):
     srv.bind(("127.0.0.1", port))
     srv.listen(128)
     log(f"[+] EMYDPI {VERSION} (Linux) başladı · yöntem: {mode} (son: {STRATEGIES[LEARNED_IDX]})")
+    if mode == "auto":
+        threading.Thread(target=recheck_responsive, args=(services,), daemon=True).start()
 
     stop_ev = threading.Event()
     if threading.current_thread() is threading.main_thread():
@@ -832,6 +908,12 @@ def write_hosts_inplace(text):
         f.write(text)
 
 
+def enable_and_restart_service():
+    # --now çalışan servisi yeniden başlatmaz. Yeni motor ve seçenekler için restart gerekir.
+    subprocess.run(["systemctl", "enable", "emydpi.service"], check=True)
+    subprocess.run(["systemctl", "restart", "emydpi.service"], check=True)
+
+
 def install(services=("Discord", "Roblox"), mode="auto"):
     if os.geteuid() != 0:
         print("[!] Kurulum için root/sudo yetkisi gerekir.")
@@ -872,7 +954,7 @@ WantedBy=multi-user.target
     with open(SERVICE_PATH, "w", encoding="utf-8") as f:
         f.write(unit)
     subprocess.run(["systemctl", "daemon-reload"], check=True)
-    subprocess.run(["systemctl", "enable", "--now", "emydpi.service"], check=True)
+    enable_and_restart_service()
     print("[+] systemd servisi (emydpi.service) kuruldu ve başlatıldı.")
     return 0
 
