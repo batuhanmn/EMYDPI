@@ -129,12 +129,12 @@ def dns_cache_path():
 
 
 def sites_path():
-    # Kurulu liste root'a aittir; yetkisiz "sites" komutu da onu okuyabilmeli
-    installed = os.path.join(INSTALL_DIR, "emydpi-siteler.txt")
-    return installed if os.path.exists(installed) else os.path.join(data_dir(), "emydpi-siteler.txt")
+    # The installed list belongs to root; an unprivileged "sites" must still be able to read it
+    installed = os.path.join(INSTALL_DIR, "emydpi-sites.txt")
+    return installed if os.path.exists(installed) else os.path.join(data_dir(), "emydpi-sites.txt")
 
 
-# Kullanıcının eklediği siteler: satır başına bir alan adı. Proxy başlarken okunur.
+# User-defined sites: one domain per line. Read when the proxy starts.
 SITE_RE = re.compile(r"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$")
 PUBLIC_SUFFIX_RE = re.compile(r"^(com|net|org|gov|edu|co|gen|web|k12|bel|av|dr|tv|info|biz)\.[a-z]{2}$")
 CUSTOM_SITES = []
@@ -154,7 +154,7 @@ def load_custom_sites(path=None):
 
 
 def normalize_site(text):
-    """'https://www.Ornek.com/sayfa' -> 'ornek.com'. Geçersizse boş döner."""
+    """'https://www.Example.com/page' -> 'example.com'. Returns '' when invalid."""
     d = re.sub(r"^[a-z][a-z0-9+.-]*://", "", text.strip().lower())
     d = re.split(r"[/?#:\s]", d)[0]
     d = re.sub(r"^www\.", "", re.sub(r"^\*\.", "", d)).strip(".")
@@ -164,7 +164,7 @@ def normalize_site(text):
 
 
 def custom_host_names(sites):
-    # hosts dosyası joker desteklemez: alan adı ve www'lu hali yazılır
+    # hosts has no wildcards: write the domain and its www name
     names = []
     for d in sites:
         for n in (d, "www." + d):
@@ -624,7 +624,7 @@ def handle_client(client_sock, allowed_suffixes, mode):
         ips = resolve_host(host)
         if not ips:
             return
-        # Ek siteler, seçili servisler için öğrenilen genel yöntemi değiştirmez
+        # User-defined sites never change the method learned for the selected services
         custom = is_allowed_host(host, CUSTOM_SITES)
 
         if mode != "auto":
@@ -874,7 +874,7 @@ WantedBy=multi-user.target
 
 
 def installed_config():
-    """Kurulu servis seçimi ve yöntem (systemd biriminden). Kurulu değilse None."""
+    """Installed services and method, read from the systemd unit. None when not installed."""
     try:
         with open(SERVICE_PATH, "r", encoding="utf-8") as f:
             m = re.search(r"--mode (\S+) --services (\S+)", f.read())
@@ -888,9 +888,9 @@ def installed_config():
 
 
 def manage_sites(op=None, name=""):
-    """sites            -> listeyi gösterir
-    sites add ornek.com    -> ekler, kuruluysa hosts ve servisi yeniler
-    sites remove ornek.com -> siler"""
+    """sites                    -> print the list
+    sites add example.com    -> add; refresh hosts and the service when installed
+    sites remove example.com -> remove"""
     if not op:
         sites = load_custom_sites()
         print("\n".join("  " + s for s in sites) if sites else "[i] Ek site yok. Eklemek için: sites add ornek.com")
@@ -923,14 +923,14 @@ def manage_sites(op=None, name=""):
         sites.remove(site)
         print(f"[+] {site} silindi.")
     with open(sites_path(), "w", encoding="utf-8") as f:
-        f.write("# EMYDPI ek siteler: satir basina bir alan adi\n" + "".join(s + "\n" for s in sites))
+        f.write("# EMYDPI user-defined sites: one domain per line\n" + "".join(s + "\n" for s in sites))
     cfg = installed_config()
     if not cfg:
         print("[i] EMYDPI kurulu değil. Liste kurulum sırasında uygulanacak.")
         return 0
     rc = install(cfg[0], cfg[1])
     if rc == 0:
-        # Çalışan proxy listeyi başlarken okur
+        # The running proxy reads the list only at start
         subprocess.run(["systemctl", "restart", "emydpi.service"], check=False)
     return rc
 

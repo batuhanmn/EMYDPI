@@ -30,4 +30,4 @@ Xcode komut satırı araçları, sistem Ruby’si, OpenSSL ve Python 3.13 gereki
 
 ## Ek site ekleme
 
-`~/Library/Application Support/EMYDPI/emydpi-siteler.txt` dosyasına satır başına bir alan adı yaz (ör. `ornek.com`), ardından bağlantıyı durdurup yeniden başlat. `ornek.com` ve `www.ornek.com` yönlendirilir; diğer alt alan adlarını ayrı satır olarak ekle. Dosyadaki geçersiz satırlar yok sayılır.
+`~/Library/Application Support/EMYDPI/emydpi-sites.txt` dosyasına satır başına bir alan adı yaz (ör. `ornek.com`), ardından bağlantıyı durdurup yeniden başlat. `ornek.com` ve `www.ornek.com` yönlendirilir; diğer alt alan adlarını ayrı satır olarak ekle. Dosyadaki geçersiz satırlar yok sayılır.

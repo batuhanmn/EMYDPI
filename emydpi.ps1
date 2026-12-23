@@ -19,9 +19,9 @@ param(
     [switch]$StopConflicts,
     # Önceki sürümlerle komut satırı uyumluluğu. Kurulum zaten sistem DNS ayarını korur.
     [switch]$SkipSystemDns,
-    # Kurulum sonunda uygulamaları kapatıp yeniden açma (site listesi değişikliğinde kullanılır)
+    # Do not close and reopen the apps after install (used when only the site list changed)
     [switch]$NoRestartApps,
-    # -Action sites: listeye eklenecek / listeden silinecek alan adı. İkisi de boşsa liste gösterilir.
+    # -Action sites: domain to add to / remove from the list. With neither, the list is printed.
     [string]$AddSite = '',
     [string]$RemoveSite = ''
 )
@@ -38,7 +38,7 @@ $StateFile  = Join-Path $Dir 'emydpi-strategy.txt'
 $DnsCache   = Join-Path $Dir 'emydpi-dns.txt'
 $DnsBackup  = Join-Path $Dir 'emydpi-sysdns.json'
 $ReportFile = Join-Path $Dir 'emydpi-rapor.txt'
-$SitesFile  = Join-Path $Dir 'emydpi-siteler.txt'   # kullanıcının eklediği siteler, satır başına bir alan adı
+$SitesFile  = Join-Path $Dir 'emydpi-sites.txt'   # user-defined sites, one domain per line
 $SitePattern = '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$'
 $TaskName   = 'EMYDPI'
 $DnsIp      = '127.53.53.53'      # yerel DNS adresi (127.0.0.1:53 kullanan programlarla çakışmasın diye)
@@ -93,7 +93,7 @@ $ServiceZones = @{
 $AllServices = @($ServiceDomains.Keys)
 
 # ---------------- DNS kuralı (NRPT) ----------------
-# ---------------- ek siteler ----------------
+# ---------------- user-defined sites ----------------
 function Get-CustomSites {
     if (-not (Test-Path $SitesFile)) { return @() }
     $list = @()
@@ -105,19 +105,19 @@ function Get-CustomSites {
     return @($list)
 }
 
-# "https://www.Ornek.com/sayfa" -> "ornek.com". Geçersizse boş döner.
+# "https://www.Example.com/page" -> "example.com". Returns an empty string when invalid.
 function ConvertTo-SiteName([string]$text) {
     $d = $text.Trim().ToLower() -replace '^[a-z][a-z0-9+.-]*://', ''
     $d = ($d -split '[/?#:\s]')[0]
     $d = ($d -replace '^\*\.', '' -replace '^www\.', '').Trim('.')
     if ($d -notmatch $SitePattern) { return '' }
-    # Alan adı uzantısının tamamı (com.tr gibi) site değildir
+    # A bare public suffix (such as com.tr) is not a site
     if ($d -match '^(com|net|org|gov|edu|co|gen|web|k12|bel|av|dr|tv|info|biz)\.[a-z]{2}$') { return '' }
     return $d
 }
 
 function Save-CustomSites([string[]]$sites) {
-    $lines = @('# EMYDPI ek siteler: satir basina bir alan adi') + @($sites | Where-Object { $_ })
+    $lines = @('# EMYDPI user-defined sites: one domain per line') + @($sites | Where-Object { $_ })
     [IO.File]::WriteAllLines($SitesFile, [string[]]$lines, (New-Object Text.UTF8Encoding $false))
 }
 
@@ -529,7 +529,7 @@ switch ($Action) {
         Test-Windows
         $svc = @(Resolve-Services)
         $domains = @($svc | ForEach-Object { $ServiceDomains[$_] })
-        # Ek siteler: alan adı ve www'lu hali hosts'a yazılır, diğer alt alan adlarını DNS kuralı karşılar
+        # User-defined sites: the domain and its www name go to hosts, the DNS rule covers other subdomains
         $custom = @(Get-CustomSites)
         foreach ($c in $custom) {
             foreach ($n in @($c, "www.$c")) { if ($domains -notcontains $n) { $domains += $n } }
@@ -708,7 +708,7 @@ switch ($Action) {
         }
         Save-CustomSites $list
         if (-not ((Hosts-Active) -or (Get-DnsRules).Count)) { Info 'EMYDPI kurulu değil. Liste, Kur / Onar sırasında uygulanacak.'; break }
-        # Kurulu yöntemi koruyarak hosts, DNS kuralı ve proxy'yi yenile
+        # Refresh hosts, the DNS rule and the proxy while keeping the installed method
         $taskMode = 'auto'
         $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
         if ($task) { $mm = [regex]::Match([string]$task.Actions[0].Arguments, '-Mode (\w+)'); if ($mm.Success) { $taskMode = $mm.Groups[1].Value } }

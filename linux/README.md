@@ -41,4 +41,4 @@ sudo ./emydpi.sh sites remove ornek.com
 ./emydpi.sh sites                        # listeyi gösterir
 ```
 
-Liste `/opt/emydpi/emydpi-siteler.txt` dosyasında tutulur. Kuruluysa `/etc/hosts` bloğu yenilenir ve servis seçili servisler ile yöntem korunarak yeniden başlatılır. `hosts` joker desteklemediği için diğer alt alan adlarını ayrı ayrı ekle.
+Liste `/opt/emydpi/emydpi-sites.txt` dosyasında tutulur. Kuruluysa `/etc/hosts` bloğu yenilenir ve servis seçili servisler ile yöntem korunarak yeniden başlatılır. `hosts` joker desteklemediği için diğer alt alan adlarını ayrı ayrı ekle.

@@ -14,26 +14,26 @@ function Section($file,$start,$end) {
 $work = Join-Path ([IO.Path]::GetTempPath()) ('emydpi-sites-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $work | Out-Null
 try {
-    $SitesFile = Join-Path $work 'emydpi-siteler.txt'
+    $SitesFile = Join-Path $work 'emydpi-sites.txt'
     . (Section emydpi.ps1 '$SitePattern =' '$TaskName')
     . (Section emydpi.ps1 '$ServiceDomains =' '# ---------------- DNS')
     . (Section emydpi.ps1 'function Get-CustomSites' 'function Get-DnsRules')
 
-    # Adres temizleme
+    # Address clean-up
     $cases = [ordered]@{
         'https://www.Ornek.com/sayfa?x=1' = 'ornek.com'; 'ornek.org:443' = 'ornek.org'; '*.cdn.ornek.net' = 'cdn.ornek.net'
         '  alt.ornek.com.tr ' = 'alt.ornek.com.tr'; 'com.tr' = ''; 'localhost' = ''; '-kotu.com' = ''; 'iki kelime' = ''
     }
     foreach ($k in $cases.Keys) { if ((ConvertTo-SiteName $k) -ne $cases[$k]) { throw "normalize: $k" } }
 
-    # Dosya okuma: yorum, tekrar ve bozuk satırlar atlanır
+    # Reading: comments, duplicates and broken lines are skipped
     if ((Get-CustomSites).Count) { throw 'missing file' }
-    [IO.File]::WriteAllLines($SitesFile, [string[]]@('# yorum', 'Ornek.org', '', 'ornek.org', 'bozuk satir', '..\windows', 'alt.ornek.net'))
+    [IO.File]::WriteAllLines($SitesFile, [string[]]@('# comment', 'Ornek.org', '', 'ornek.org', 'broken line', '..\windows', 'alt.ornek.net'))
     if (((Get-CustomSites) -join ',') -ne 'ornek.org,alt.ornek.net') { throw 'load' }
     Save-CustomSites @('ornek.org', 'ikinci.net')
     if (((Get-CustomSites) -join ',') -ne 'ornek.org,ikinci.net') { throw 'save' }
 
-    # Proxy: ek site ve alt alan adları kabul edilir, benzer adlar edilmez
+    # Proxy: the site and its subdomains are accepted, look-alike names are not
     $flags=[Reflection.BindingFlags]'Static,NonPublic'
     $allowed=[EmyProxy].GetMethod('IsAllowed',$flags)
     $name=[EmyProxy].GetMethod('ServiceOf',$flags)
@@ -46,12 +46,12 @@ try {
     foreach ($h in 'kotuornek.org','ornek.org.example','ornek.net') {
         if ($allowed.Invoke($null,@($h))) { throw $h }
     }
-    # Servis seçimi ek siteleri etkilemez, ek siteler de servis seçimini genişletmez
+    # The service selection does not affect user-defined sites, and they do not widen it
     [EmyProxy]::SelectServices('Discord')
     if (!$allowed.Invoke($null,@('cdn.ornek.org'))) { throw 'custom with service filter' }
     if (!$allowed.Invoke($null,@('discord.com')) -or $name.Invoke($null,@('discord.com')) -ne 'Discord') { throw 'Discord' }
     if ($allowed.Invoke($null,@('www.roblox.com')) -or $allowed.Invoke($null,@('www.wattpad.com'))) { throw 'disabled services' }
-    # Liste boşalınca erişim kapanır
+    # Clearing the list closes access
     Save-CustomSites @()
     $null=$load.Invoke($null,[object[]]@("$work"))
     if ($allowed.Invoke($null,@('ornek.org'))) { throw 'after clear' }
@@ -59,4 +59,4 @@ try {
 } finally {
     Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 }
-'PASS Ek siteler'
+'PASS user-defined sites'

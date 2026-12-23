@@ -113,7 +113,7 @@ public static class EmyProxy
         Log(msg);
     }
 
-    // Kullanıcının eklediği siteler (emydpi-siteler.txt, satır başına bir alan adı). Proxy başlarken okunur.
+    // User-defined sites (emydpi-sites.txt, one domain per line). Read when the proxy starts.
     static string[] CustomSuffixes = new string[0];
 
     static void LoadCustomSites(string dir)
@@ -121,7 +121,7 @@ public static class EmyProxy
         List<string> list = new List<string>();
         try
         {
-            string path = Path.Combine(dir, "emydpi-siteler.txt");
+            string path = Path.Combine(dir, "emydpi-sites.txt");
             if (File.Exists(path))
             {
                 foreach (string raw in File.ReadAllLines(path))
@@ -278,7 +278,7 @@ public static class EmyProxy
 
     static bool IsAllowed(string host)
     {
-        // Ek siteler servis seçiminden bağımsızdır
+        // User-defined sites do not depend on the service selection
         if (IsCustom(host)) return true;
         foreach (string s in AllowedSuffixes)
             if (host == s || host.EndsWith("." + s))
@@ -1368,7 +1368,7 @@ public static class EmyProxy
                 LogOnce("hello" + host + recLen, 15, "[i] " + host + " · TLS ClientHello " + recLen + " bayt · DNS adres sayısı " + ips.Length);
             List<int> order = BuildOrder(host);
             bool updateHost = Mode == "auto" && IsUpdateHost(host);
-            // Ek siteler, seçili servisler için öğrenilen genel yöntemi değiştirmez
+            // User-defined sites never change the method learned for the selected services
             bool custom = IsCustom(host);
             byte[] first = null; int firstLen = 0;
             int used = -1, ipIdx = updateHost ? UpdateStartIndex(host, ips) : 0, noConnect = 0;

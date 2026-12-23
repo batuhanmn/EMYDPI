@@ -71,7 +71,7 @@ def authorize(action, services, endpoint=None):
 
 def serve(services, mode, parent):
     allowed = [zone for service in services for zone in core.SERVICE_ZONES[service]]
-    # Ek siteler: ~/Library/Application Support/EMYDPI/emydpi-siteler.txt
+    # User-defined sites: ~/Library/Application Support/EMYDPI/emydpi-sites.txt
     core.CUSTOM_SITES[:] = core.load_custom_sites()
     allowed += core.CUSTOM_SITES
     stop = threading.Event()
