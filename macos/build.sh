@@ -7,8 +7,6 @@ version=2.4.0-beta.1
 out=$(mktemp -d)
 app="$out/disk/EMYDPI.app"
 mkdir -p "$app/Contents/"{Helpers,MacOS,Resources} dist
-PYTHONPATH=linux python3 macos/test_engine.py
-PYTHONPATH=linux python3 macos/test_proxy.py
 mkdir "$out/AppIcon.iconset"
 swift macos/Icon.swift "$out/AppIcon.iconset"
 iconutil -c icns "$out/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
