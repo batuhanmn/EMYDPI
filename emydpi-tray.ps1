@@ -272,8 +272,8 @@ try {
         if (-not $started) {
             $svc = @((Get-HostsInfo).Services)
             if ($svc.Count -eq 0) { $svc = @('Discord', 'Roblox') }
-            Start-Process conhost.exe -WindowStyle Hidden -ArgumentList `
-                "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$ProxyPs1`" -Mode auto -Services $($svc -join ',')"
+            Start-Process (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -WindowStyle Hidden -ArgumentList `
+                "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$ProxyPs1`" -Mode auto -Services $($svc -join ',')"
         }
     }
 

@@ -1,4 +1,4 @@
-﻿# EMYDPI v2.4.1 - Discord, Roblox ve Wattpad için yerel DPI/DNS atlatma
+﻿# EMYDPI v2.4.2 - Discord, Roblox ve Wattpad için yerel DPI/DNS atlatma
 # https://github.com/yigitislamoglu/EMYDPI  (MIT)
 # 1) hosts     : seçilen servislerin alan adları -> 127.0.0.1
 # 2) DNS kuralı: sadece bu servislerin DNS sorguları EMYDPI'ye gelir, cevap şifreli DNS'ten (önce Cloudflare) verilir
@@ -33,6 +33,7 @@ try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { 
 $Dir        = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProxyPs1   = Join-Path $Dir 'emydpi-proxy.ps1'
 $ProxyCs    = Join-Path $Dir 'emydpi-proxy.cs'
+$ProxyExe   = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $LogFile    = Join-Path $Dir 'emydpi.log'
 $StateFile  = Join-Path $Dir 'emydpi-strategy.txt'
 $DnsCache   = Join-Path $Dir 'emydpi-dns.txt'
@@ -333,24 +334,56 @@ function Get-ProxyProcs {
 }
 function Proxy-Running { @(Get-ProxyProcs).Count -gt 0 }
 
+function Proxy-Ready {
+    $ids = @(Get-ProxyProcs | Where-Object {
+        ([string]$_.CommandLine).IndexOf($ProxyPs1, [StringComparison]::OrdinalIgnoreCase) -ge 0
+    } | ForEach-Object { [int]$_.ProcessId })
+    if (-not $ids.Count) { return $false }
+    $listeners = @(Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 443 -State Listen -ErrorAction SilentlyContinue)
+    return [bool](@($listeners | Where-Object { $ids -contains [int]$_.OwningProcess }).Count)
+}
+
 function Stop-Proxy {
     try { Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue } catch { }
     Get-ProxyProcs | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force } catch { } }
 }
 
-# conhost --headless: Windows Terminal varsayılan olsa bile hiç pencere açılmaz
 function Get-ProxyArgs([string[]]$SelectedServices = @(Get-InstalledServices)) {
     if (-not $SelectedServices) { $SelectedServices = @('Discord','Roblox') }
-    "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$ProxyPs1`" -Mode $Mode -Services $($SelectedServices -join ',')"
+    "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$ProxyPs1`" -Mode $Mode -Services $($SelectedServices -join ',')"
+}
+
+function Get-TaskHealth($task, [string]$proxyPath) {
+    if ($null -eq $task) { return 'missing' }
+    if ([string]$task.State -eq 'Disabled' -or $task.Settings.Enabled -eq $false) { return 'disabled' }
+    if (-not (Test-Path -LiteralPath $proxyPath -PathType Leaf)) { return 'files' }
+    $actions = @($task.Actions)
+    $fileArg = '-File "' + $proxyPath + '"'
+    $expectedExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    if ($actions.Count -ne 1 -or
+        ([string]$actions[0].Execute).Trim('"') -ine $expectedExe -or
+        ([string]$actions[0].Arguments).IndexOf($fileArg, [StringComparison]::OrdinalIgnoreCase) -lt 0) { return 'action' }
+    $triggers = @($task.Triggers | Where-Object { $_.Enabled -ne $false -and $_.CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger' })
+    if (-not $triggers.Count) { return 'trigger' }
+    if ($task.Settings.RestartCount -gt 255) { return 'settings' }
+    return ''
+}
+
+function New-ProxyTaskSettings {
+    New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries `
+        -DontStopIfGoingOnBatteries -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
 }
 
 function Start-Proxy {
     Stop-Proxy
-    if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) { Start-ScheduledTask -TaskName $TaskName }
-    else { Start-Process conhost.exe -WindowStyle Hidden -ArgumentList (Get-ProxyArgs) }
+    $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    try {
+        if (-not (Get-TaskHealth $task $ProxyPs1)) { Start-ScheduledTask -TaskName $TaskName -ErrorAction Stop }
+        else { Start-Process -FilePath $ProxyExe -WindowStyle Hidden -ArgumentList (Get-ProxyArgs) -ErrorAction Stop | Out-Null }
+    } catch { Bad ("Proxy başlatılamadı: " + $_.Exception.Message); return $false }
     for ($i = 0; $i -lt 40; $i++) {
         Start-Sleep -Milliseconds 500
-        if (Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 443 -State Listen -ErrorAction SilentlyContinue) {
+        if (Proxy-Ready) {
             Ok 'Proxy çalışıyor.'
             return $true
         }
@@ -361,15 +394,16 @@ function Start-Proxy {
 }
 
 function Register-Task([string[]]$SelectedServices) {
-    $act       = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument (Get-ProxyArgs $SelectedServices) -WorkingDirectory $Dir
+    $act       = New-ScheduledTaskAction -Execute $ProxyExe -Argument (Get-ProxyArgs $SelectedServices) -WorkingDirectory $Dir
     $user      = "$env:USERDOMAIN\$env:USERNAME"
     $trigger   = New-ScheduledTaskTrigger -AtLogOn -User $user
     $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
-    $settings  = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries `
-                   -DontStopIfGoingOnBatteries -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
-    Register-ScheduledTask -TaskName $TaskName -Action $act -Trigger $trigger -Principal $principal `
-        -Settings $settings -Description 'EMYDPI - Discord/Roblox/Wattpad erişim proxy''si' -Force | Out-Null
-    Ok 'Bilgisayar açılınca kendiliğinden başlayacak.'
+    $settings  = New-ProxyTaskSettings
+    $registered = Register-ScheduledTask -TaskName $TaskName -Action $act -Trigger $trigger -Principal $principal `
+        -Settings $settings -Description 'EMYDPI - Discord/Roblox/Wattpad erişim proxy''si' -Force -ErrorAction Stop
+    $health = Get-TaskHealth $registered $ProxyPs1
+    if ($health) { throw "Otomatik başlatma görevi doğrulanamadı ($health). Onar ile yeniden dene." }
+    Ok 'Arka plan bağlantısı oturum açıldığında kendiliğinden başlayacak.'
 }
 
 # ---------------- uygulamalar ----------------
@@ -542,6 +576,9 @@ switch ($Action) {
         for ($i = 0; $i -lt 10 -and (Proxy-Running); $i++) { Start-Sleep -Milliseconds 300 }
         if (-not (Test-Port443)) { exit 4 }
 
+        # Görev kaydı başarısızsa yeni yönlendirmeleri yazma.
+        Step 'Otomatik başlatma'
+        Register-Task $svc
         Step ('Yönlendirme: ' + ($svc -join ' ve '))
         $lines = @($domains | ForEach-Object { "127.0.0.1`t$_" })
         $cur = Read-Hosts
@@ -563,7 +600,6 @@ switch ($Action) {
         }
 
         Step 'Proxy'
-        Register-Task $svc
         if ($Mode -ne 'auto') { Info "Yöntem elle seçildi: $Mode. Sorun yaşarsan Otomatik'e dön." }
         if (-not (Start-Proxy)) { if (-not $hostsOk) { Show-HostsBlocked }; exit 7 }
 
@@ -642,8 +678,10 @@ switch ($Action) {
     }
 
     'status' {
-        $h = Hosts-Active; $d = (Get-DnsRules).Count -gt 0; $p = Proxy-Running; $sd = SystemDns-IsCloudflare
-        $t = [bool](Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)
+        $h = Hosts-Active; $d = (Get-DnsRules).Count -gt 0; $p = Proxy-Ready; $sd = SystemDns-IsCloudflare
+        $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+        $taskHealth = Get-TaskHealth $task $ProxyPs1
+        $t = -not [bool]$taskHealth
         $s = @(Get-InstalledServices)
         function Row($name, $ok, $text) {
             Write-Host ('  {0,-25}: {1}' -f $name, $text) -ForegroundColor $(if ($ok) { 'Green' } else { 'Yellow' })
@@ -655,6 +693,7 @@ switch ($Action) {
         Row 'Cloudflare DNS kuralı' $d (OnOff $d)
         Row 'Sistem DNS (Cloudflare)' $sd (OnOff $sd)
         Row 'Açılışta başlama' $t (OnOff $t)
+        if ($taskHealth -and $taskHealth -ne 'missing') { Bad ("Otomatik başlatma görevi onarım istiyor · " + $taskHealth) }
         $c = @(Get-Conflicts)
         if ($c.Count) { Bad ('Çakışan program çalışıyor: ' + (@($c | ForEach-Object { $_.Name } | Select-Object -Unique) -join ', ')) }
         if (($h -or $d) -and -not $p) { Bad 'Proxy kapalı: Discord/Roblox/Wattpad bağlanamaz. [3] ile başlat.' }
@@ -663,8 +702,9 @@ switch ($Action) {
     'statusjson' {
         # arayüz (emydpi-gui.ps1) için
         $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+        $taskHealth = Get-TaskHealth $task $ProxyPs1
         $taskMode = ''
-        if ($task) { $mm = [regex]::Match([string]$task.Actions[0].Arguments, '-Mode (\w+)'); if ($mm.Success) { $taskMode = $mm.Groups[1].Value } }
+        if ($task -and $task.Actions) { $mm = [regex]::Match([string]$task.Actions[0].Arguments, '-Mode (\w+)'); if ($mm.Success) { $taskMode = $mm.Groups[1].Value } }
         $learned = ''
         if (Test-Path $StateFile) { $learned = ([IO.File]::ReadAllText($StateFile)).Trim() -replace '^v\d+:', '' }
         [pscustomobject]@{
@@ -672,8 +712,10 @@ switch ($Action) {
             hosts     = [bool](Hosts-Active)
             dns       = [bool]((Get-DnsRules).Count)
             sysdns    = [bool](SystemDns-IsCloudflare)
-            proxy     = [bool](Proxy-Running)
-            task      = [bool]$task
+            proxy     = [bool](Proxy-Ready)
+            task      = [bool]($task -and -not $taskHealth)
+            taskexists = [bool]$task
+            taskproblem = $taskHealth
             mode      = $taskMode
             learned   = $learned
             conflicts = @(@(Get-Conflicts) | ForEach-Object { $_.Name } | Select-Object -Unique)

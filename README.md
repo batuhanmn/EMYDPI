@@ -15,12 +15,12 @@
 
 | Platform | Resmî paket | Kurulum |
 | --- | --- | --- |
-| Windows 10 / 11 | [**EMYDPI.zip**](https://github.com/yigitislamoglu/EMYDPI/releases/latest/download/EMYDPI.zip) · 2.4.1 | [Windows](#windows) |
-| Linux · systemd | [**EMYDPI-Linux.tar.gz**](https://github.com/yigitislamoglu/EMYDPI/releases/latest/download/EMYDPI-Linux.tar.gz) · 2.4.1 | [Linux](linux/README.md) |
+| Windows 10 / 11 | [**EMYDPI.zip**](https://github.com/yigitislamoglu/EMYDPI/releases/latest/download/EMYDPI.zip) · 2.4.2 | [Windows](#windows) |
+| Linux · systemd | [**EMYDPI-Linux.tar.gz**](https://github.com/yigitislamoglu/EMYDPI/releases/latest/download/EMYDPI-Linux.tar.gz) · 2.4.2 | [Linux](linux/README.md) |
 | macOS 13+ · M serisi | [**Apple Silicon DMG**](https://github.com/yigitislamoglu/EMYDPI/releases/download/macos-2.4.0-beta.1/EMYDPI-macOS-arm64.dmg) · Beta 1 | [macOS](macos/README.md) |
 | macOS 13+ · Intel | [**Intel DMG**](https://github.com/yigitislamoglu/EMYDPI/releases/download/macos-2.4.0-beta.1/EMYDPI-macOS-x86_64.dmg) · Beta 1 | [macOS](macos/README.md) |
 
-> macOS indirmeleri 2.4.0 beta sürümündedir. 2.4.1 paketleri Windows ve Linux içindir.
+> macOS indirmeleri 2.4.0 beta sürümündedir. 2.4.2 paketleri Windows ve Linux içindir.
 
 [Son sürüm ve SHA-256 dosyası](https://github.com/yigitislamoglu/EMYDPI/releases/latest) · [Değişiklik günlüğü](CHANGELOG.md) · [Nasıl çalışır?](NASIL-CALISIR.md) · [Sorun bildir](https://github.com/yigitislamoglu/EMYDPI/issues/new/choose)
 
@@ -31,7 +31,7 @@
 
 1. ZIP’i kalıcı bir klasöre çıkar. Uygulamayı arşivin içinden çalıştırma.
 2. **EMYDPI.bat** dosyasını aç. Kurulum, seçilen servislerin `hosts` kayıtları, DNS kuralları ve zamanlanmış görev için yönetici izni ister.
-3. **Discord**, **Roblox** ve **Wattpad** seçeneklerinden istediklerini aç. Yöntemi **Otomatik** bırakıp **Kur**’a bas.
+3. **Discord**, **Roblox** ve **Wattpad** seçeneklerinden istediklerini aç. Yöntemi **Otomatik** bırakıp **Kur**’a bas. Arka plan proxy’si sonraki oturum açılışlarında zamanlanmış görevle başlar. Arayüz kendiliğinden açılmaz.
 4. **Çalışıyor** göründüğünde ilgili uygulamayı veya tarayıcıyı yeniden aç.
 
 **Güncelleme** için eski sürümü durdurup kapat. Yeni paketi ayrı klasöre çıkar, oradan **Kur** veya **Onar** seçeneğini kullan. Önceki sürümde sistem DNS’ini EMYDPI ile değiştirdiysen geri almak için önce eski klasördeki **Ayarlar** bölümünü kullan. 2.4.0 kurulumda mevcut sistem DNS ayarını korur.
@@ -50,8 +50,11 @@
 | Belirti | Kontrol |
 | --- | --- |
 | Discord tarayıcıda açılıyor, masaüstünde güncellemede kalıyor | **Bağlantı testi → Discord tanısı** ile son beş dakikanın özetini al. Ardından **Testi başlat** ve **Discord masaüstü güncellemesi** bölümüne bak. |
-| Yerel proxy başlamıyor | Günlükte 443 portu veya çakışan uygulama uyarısı olup olmadığını kontrol et. |
+| Yerel proxy veya otomatik başlatma çalışmıyor | Kalıcı klasörden **EMYDPI.bat → Onar** seç. **Onarım gerekli** görünüyorsa görevi yeniden oluştur. Günlükte 443 portu ve başlangıç hatalarını kontrol et. |
+| Oyun içi ping yüksek | Oyundaki ping ile bağlantı testindeki ms değerini ayrı ölç. EMYDPI seçili servislerin TCP bağlantılarını yönlendirir, oyun UDP trafiğini yönlendirmez. Aynı sunucuda EMYDPI açık ve kapalı sonuçları karşılaştır. |
 | Ağ değişince diğer siteler de açılmıyor | EMYDPI’yi durdurup genel bağlantıyı kontrol et. Daha önce manuel ayarladığın DNS adreslerini değiştirmeden önce kaydet. |
+
+Turkcell Superbox kullanıyorsan sağlayıcı alanında **Turkcell Superbox (4.5G / 5G)** seç. Bağlantı sonucu bulunduğun hücreye ve ağ koşullarına göre değişebilir. Sorun sürerse mobil bağlantı türünü ve raporunu ekle. Otomatik operatör adı Superbox’ı ayrı tanımayabilir.
 
 HTTPS testinin geçmesi Discord’un açıldığını garanti etmez. Vodafone ve Linyit üzerinde son sürümün gerçek istemci sonuçlarını bekliyoruz. [Sorun bildirirken](https://github.com/yigitislamoglu/EMYDPI/issues/new/choose) sürüm, işletim sistemi, sağlayıcı ve takıldığın adımı belirt. Raporu paylaşmadan önce incele. Ham günlük, hesap bilgisi veya modem etiketi paylaşma.
 
@@ -85,36 +88,5 @@ Simge çalışırken yeşil, proxy durduğunda kırmızı olur ve oturum açıl�
 - Windows ve Linux DNS sorgularında HTTPS üzerinden DNS’i (DoH) önceliklendirir. Yedek Quad9 sorguları şifresiz UDP kullanabilir. Windows’ta genel Cloudflare DNS ayarı isteğe bağlıdır.
 - Windows sürüm kontrolü GitHub’a bağlanır. Günlükler yerel olarak tutulur. Ayrıntılar için [teknik rehbere](NASIL-CALISIR.md) bakabilirsin.
 - Windows paketini doğrulamak için PowerShell’de `Get-FileHash .\EMYDPI.zip -Algorithm SHA256` çalıştır ve sonucu sürümdeki `SHA256SUMS.txt` ile karşılaştır.
-
-## Geliştirme
-
-Windows kaynakları depo kökünde, [Linux motoru](linux/) ve [macOS uygulaması](macos/) kendi klasörlerindedir. [Testler](tests/) yerel TLS kontrollerini ve isteğe bağlı gerçek Discord güncelleme testini içerir.
-
-### Codex ve Vercel Skills
-
-Proje kapsamındaki Codex becerileri `.agents/skills` altında bulunur.
-
-| Beceri | Kullanım |
-| --- | --- |
-| [find-skills](.agents/skills/find-skills/) | Yeni becerileri bulma |
-| [systematic-debugging](.agents/skills/systematic-debugging/) | Hataların kök nedenini araştırma |
-| [verification-before-completion](.agents/skills/verification-before-completion/) | Sonuçları test çıktılarıyla doğrulama |
-| [test-driven-development](.agents/skills/test-driven-development/) | Test odaklı geliştirme |
-| [github-actions-hardening](.agents/skills/github-actions-hardening/) | GitHub Actions güvenlik incelemesi |
-| [differential-review](.agents/skills/differential-review/) | Değişikliklerin güvenlik incelemesi |
-| [write-swift](.agents/skills/write-swift/) | macOS Swift geliştirme |
-| [emydpi-network-diagnostics](.agents/skills/emydpi-network-diagnostics/) | Projeye özel bağlantı tanısı |
-| [emydpi-cross-platform-tests](.agents/skills/emydpi-cross-platform-tests/) | Platformlara göre test seçimi |
-| [emydpi-release](.agents/skills/emydpi-release/) | Paket ve sürüm doğrulama |
-
-Üç `emydpi-` becerisi yerel olarak yazıldı. Dış kaynaklı becerilerin sürümleri `skills-lock.json` dosyasında kayıtlıdır. `differential-review` için dizinde Snyk uyarısı bulunuyor. Kullanımda proje kuralları için [AGENTS.md](AGENTS.md) dosyasına bak. Üçüncü taraf lisansları [burada](THIRD_PARTY_SKILLS.md) bulunur.
-
-Geliştirme araçlarını kurmak için proje klasöründe Node.js ve npm ile `npm ci` çalıştır. Codex için `find-skills` becerisi `.agents/skills` altında bulunur. Sürümler `package-lock.json` ve `skills-lock.json` ile sabitlenir.
-
-- Kurulu becerileri listelemek için `npm run skills -- list --agent codex`
-- Proje becerilerinin güncellemelerini kontrol etmek için `npm run skills -- check -p`
-- Kilit dosyasından geri yüklemek için `npm run skills -- install --frozen-lockfile --agent codex`
-
-Skills CLI anonim kullanım verileri gönderebilir. Bunu kapatmak için komutlara `--no-telemetry` ekleyebilirsin. Bu araçlar geliştirme içindir. EMYDPI’nin kullanıcı kurulumuna gerekmez.
 
 Proje Discord, Roblox veya Wattpad ile bağlantılı değildir. [MIT lisansı](LICENSE) © Yiğit Can İslamoğlu

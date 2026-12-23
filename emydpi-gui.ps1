@@ -3,7 +3,7 @@
 param([switch]$NoElevate)
 
 $ErrorActionPreference = 'Stop'
-$Version = '2.4.1'
+$Version = '2.4.2'
 $Dir     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Main    = Join-Path $Dir 'emydpi.ps1'
 $LogFile = Join-Path $Dir 'emydpi.log'
@@ -293,7 +293,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
               <StackPanel Margin="2,0,10,0"><TextBlock Text="Yöntem" Style="{StaticResource FactName}"/><TextBlock x:Name="ModeVal" Text="-" Style="{StaticResource FactVal}"/></StackPanel>
               <StackPanel Grid.Column="1" Margin="2,0,10,0"><TextBlock Text="DNS" Style="{StaticResource FactName}"/><TextBlock x:Name="DnsVal" Text="-" Style="{StaticResource FactVal}"/></StackPanel>
-              <StackPanel Grid.Column="2" Margin="2,0,0,0"><TextBlock Text="Bilgisayar açılınca" Style="{StaticResource FactName}"/><TextBlock x:Name="TaskVal" Text="-" Style="{StaticResource FactVal}"/></StackPanel>
+              <StackPanel Grid.Column="2" Margin="2,0,0,0"><TextBlock Text="Oturum açılınca" Style="{StaticResource FactName}"/><TextBlock x:Name="TaskVal" Text="-" Style="{StaticResource FactVal}"/></StackPanel>
               <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="2,18,0,0"><TextBlock Text="Son olay" Style="{StaticResource FactName}"/><TextBlock x:Name="LastVal" Text="-" Style="{StaticResource FactVal}" FontWeight="Normal"/></StackPanel>
             </Grid>
             <Border x:Name="WorkBox" Visibility="Collapsed" Background="{StaticResource Side}" CornerRadius="10" Padding="16,12,8,12">
@@ -613,7 +613,8 @@ function Update-Buttons {
     if (-not $s) { return }
     $inst = Is-Installed
     $changed = $inst -and ((@($s.services) -join ',') -ne (@(Get-Selected) -join ','))
-    $ui.InstallBtn.Content = $(if (-not $inst) { 'Kur' } elseif ($changed) { 'Değişikliği uygula' } else { 'Onar' })
+    $partial = -not $inst -and ($s.taskexists -or $s.hosts -or $s.dns)
+    $ui.InstallBtn.Content = $(if ($partial) { 'Onar' } elseif (-not $inst) { 'Kur' } elseif ($changed) { 'Değişikliği uygula' } else { 'Onar' })
     # her şey yolundayken ana buton öne çıkmasın
     $ui.InstallBtn.Style = $win.FindResource($(if ($inst -and -not $changed -and $s.proxy) { 'Btn' } else { 'Primary' }))
     $ui.PowerBtn.Content = $(if ($s.proxy) { 'Durdur' } else { 'Başlat' })
@@ -636,8 +637,8 @@ function Show-Status($s) {
         Set-State '#2F8F57' 0xE73E 'Çalışıyor' "$names açık. Bu pencereyi kapatabilirsin, EMYDPI arka planda çalışmaya devam eder."
     } elseif (Is-Installed) {
         Set-State '#A86B12' 0xE769 'Durduruldu' "$names şu an bağlanamaz. Tekrar açmak için Başlat'a bas."
-    } elseif ($s.hosts -or $s.task -or $s.dns) {
-        Set-State '#A86B12' 0xE7BA 'Kurulum yarım kalmış' 'Tamamlamak için Kur''a bas.'
+    } elseif ($s.hosts -or $s.taskexists -or $s.dns) {
+        Set-State '#A86B12' 0xE7BA 'Onarım gerekli' 'Arka plan görevi veya yönlendirme eksik. Onar''a bas.'
     } else {
         Set-State '#3A3F52' 0xE896 'Kurulu değil' 'Aşağıdan servisleri seç ve Kur''a bas. Bir kez kurman yeterli.'
     }
@@ -646,7 +647,7 @@ function Show-Status($s) {
     $ui.DnsVal.Text  = $(if ($s.sysdns) { 'Cloudflare 1.1.1.1 (sistem)' } elseif ($s.dns) { 'Yerel DNS kuralı' } elseif ($s.hosts) { 'Proxy içinde' } else { '-' })
     $ui.CfDnsSub.Text = $(if ($s.sysdns) { 'Açık: Cloudflare DNS (1.1.1.1)' } else { 'Kapalı: mevcut ağ ayarları kullanılıyor' })
     $ui.CfDnsBtn.Content = $(if ($s.sysdns) { "Otomatik DNS'e dön" } else { "Cloudflare'e geçir" })
-    $ui.TaskVal.Text = $(if ($s.task) { 'Kendiliğinden başlar' } else { '-' })
+    $ui.TaskVal.Text = $(if ($s.task) { 'Kendiliğinden başlar' } elseif ($s.taskexists) { 'Onarım gerekli' } else { '-' })
 
     $c = @($s.conflicts)
     if ($c.Count) {

@@ -14,6 +14,7 @@ body:
       label: İnternet sağlayıcın (operatör)
       options:
         - Türk Telekom
+        - Turkcell Superbox (4.5G / 5G)
         - Turkcell Superonline
         - Vodafone Net (ev interneti)
         - Vodafone Mobil (4.5G / 5G)
@@ -32,6 +33,8 @@ body:
         - İkisi de (Discord + Roblox)
         - Sadece Discord
         - Sadece Roblox
+        - Sadece Wattpad
+        - Birden fazla servis (ek bilgide belirt)
     validations:
       required: true
   - type: textarea

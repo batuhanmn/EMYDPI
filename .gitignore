@@ -11,3 +11,17 @@ emydpi-rapor.txt
 emydpi-sysdns.json
 
 node_modules/
+
+# Yerel geliştirme dosyaları
+/CLAUDE.md
+/AGENTS.md
+/.agents/
+/skills-lock.json
+/package.json
+/package-lock.json
+/THIRD_PARTY_SKILLS.md
+/third_party/skills-licenses/
+/tests/
+/macos/test_*.py
+/.github/workflows/checks.yml
+/.github/workflows/macos.yml

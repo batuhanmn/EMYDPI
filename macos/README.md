@@ -1,6 +1,6 @@
 # EMYDPI for macOS · 2.4.0-beta.1
 
-macOS 13 Ventura ve üzerini hedefler. Apple Silicon ve Intel paketleri macOS 15 üzerinde otomatik testlerden geçer. Bu ilk beta için gerçek Discord ve Roblox istemcileriyle farklı operatörlerde geri bildirim bekliyoruz.
+macOS 13 Ventura ve üzerini hedefler. Apple Silicon ve Intel için ayrı paketler sunulur. Bu ilk beta için gerçek Discord ve Roblox istemcileriyle farklı operatörlerde geri bildirim bekliyoruz.
 
 ## Kurulum
 
@@ -26,7 +26,7 @@ Durdurduktan sonra birkaç saniye bekle. Beklenmedik kapanma veya elektrik kesin
 
 ## Kaynaktan derleme
 
-Xcode komut satırı araçları, sistem Ruby’si, OpenSSL ve Python 3.13 gerekir. Depo kökünde sanal ortamda `python3 -m pip install pyinstaller==6.16.0 certifi` çalıştır. GitHub Actions iş akışı iki mimaride `bash macos/build.sh` kullanır. Yerel derlemede port testi için yönetici yetkisi gerekir. Uygulamayı yönetici olarak çalıştırma.
+Xcode komut satırı araçları, sistem Ruby’si, OpenSSL ve Python 3.13 gerekir. Depo kökünde sanal ortamda `python3 -m pip install pyinstaller==6.16.0 certifi` çalıştır. İlgili mimaride `bash macos/build.sh` ile paket oluşturulur. Uygulamayı yönetici olarak çalıştırma.
 
 ## Ek site ekleme
 
