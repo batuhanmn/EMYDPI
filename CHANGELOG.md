@@ -1,5 +1,15 @@
 # Değişiklik Günlüğü
 
+## [2.4.2] - 2026-12-23
+
+- Windows arka plan görevi doğrudan PowerShell ile başlatılır. Görev ayarları geçerli yeniden başlatma sınırlarını kullanır.
+- Windows arayüzü eksik, devre dışı veya eski klasöre bağlı görevleri onarım gerektiriyor olarak gösterir. Proxy durumu dinleyen işlemin kimliğiyle doğrulanır.
+- Otomatik yöntem seçiminde ölçülen HTTPS süresi daha fazla ağırlık taşır. Yavaş parçalama yöntemleri yeniden ölçülür ve küçük farklarda yöntem değiştirilmez.
+- Bağlantı bekleme tanıtıcısının erken kapatılmasından kaynaklanan aralıklı bağlantı hatası düzeltildi.
+- Tekrarlanan başarılı bağlantı kayıtları seyreltilerek dosya yazma yükü azaltıldı. Başlangıç hataları günlüğe eklenir.
+
+Oyun içi ping, HTTPS test süresinden farklıdır. Vodafone ve diğer sağlayıcılarda gerçek istemci sonucu henüz doğrulanmadı. macOS beta paketleri değişmedi.
+
 ## [2.4.1] - 2026-12-23
 
 - Windows Discord güncelleme bağlantılarında yöntemler DNS adresleri arasında daha kapsamlı denenir. Denemeler süre ve sayı sınırını korur.

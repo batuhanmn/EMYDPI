@@ -19,6 +19,12 @@ jobs:
       - shell: powershell
         run: ./tests/update-attempts.ps1
       - shell: powershell
+        run: ./tests/startup-latency.ps1
+      - shell: powershell
+        run: ./tests/connect-stress.ps1
+      - shell: pwsh
+        run: ./tests/connect-stress.ps1
+      - shell: powershell
         run: ./tests/wattpad.ps1
       - shell: powershell
         run: ./tests/gui-log.ps1

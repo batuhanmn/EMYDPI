@@ -27,7 +27,7 @@ using System.Threading.Tasks;
 
 public static class EmyProxy
 {
-    public const string Version = "2.4.1";
+    public const string Version = "2.4.2";
 
     static readonly object LogLock = new object();
     static string LogPath, StatePath, DnsPath;
@@ -852,12 +852,17 @@ public static class EmyProxy
         s.NoDelay = true;
         try
         {
-            IAsyncResult ar = s.BeginConnect(IPAddress.Parse(ip), TargetPort, null, null);
-            using (WaitHandle ready = ar.AsyncWaitHandle)
+            // APM'nin AsyncWaitHandle'ını işlem tamamlanmadan kapatmak,
+            // bazı çalışma zamanlarında bağlantıyı ObjectDisposedException ile düşürür.
+            Task connect = Task.Factory.FromAsync<IPAddress, int>(s.BeginConnect, s.EndConnect,
+                IPAddress.Parse(ip), TargetPort, null);
+            if (!connect.Wait(ms))
             {
-                if (!ready.WaitOne(ms)) throw new IOException("zaman aşımı");
+                connect.ContinueWith(delegate(Task t) { t.Exception.Handle(delegate(Exception e) { return true; }); },
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
+                s.Close();
+                return null;
             }
-            s.EndConnect(ar);
             return s;
         }
         catch { try { s.Close(); } catch { } return null; }
@@ -1092,10 +1097,25 @@ public static class EmyProxy
 
     static int StrategyScore(int idx, int ms)
     {
-        int pen = idx * 15;
-        if (Strategies[idx].Contains("oob")) pen += 200;   // OOB'siz yöntem çalışıyorsa her zaman onu seç
-        if (Strategies[idx] == "frag") pen += 400;         // son çare
-        return ms + pen;
+        // Ölçülen HTTPS süresini önceliklendir. OOB ve çok parçalı yöntemlere
+        // küçük bir ek maliyet uygula; büyük gecikmeleri sıra numarasıyla gizleme.
+        string strategy = Strategies[idx];
+        int penalty = strategy.Contains("oob") ? 25 : 0;
+        if (strategy == "recfrag" || strategy == "multi") penalty += 10;
+        if (strategy == "frag") penalty += 30;
+        return ms + penalty;
+    }
+
+    static bool ShouldRecheck(int idx)
+    {
+        string strategy = Strategies[idx];
+        return strategy == "frag" || strategy == "recfrag" || strategy == "multi";
+    }
+
+    static bool PreferMeasured(int candidate, int candidateMs, int current, int currentMs)
+    {
+        // Küçük ölçüm dalgalanmalarında yöntem değiştirme.
+        return StrategyScore(candidate, candidateMs) + 40 < StrategyScore(current, currentMs);
     }
 
     static bool IsDeadForHost(string host, int idx)
@@ -1125,7 +1145,10 @@ public static class EmyProxy
         List<int> ok = new List<int>();
         for (int i = 0; i < ms.Length; i++) if (ms[i] >= 0) ok.Add(i);
         // OOB'siz ve hızlı yöntemleri tercih et (hem Cloudflare hem Google Cloud uyumu)
-        ok.Sort(delegate (int x, int y) { return StrategyScore(x, ms[x]).CompareTo(StrategyScore(y, ms[y])); });
+        ok.Sort(delegate (int x, int y) {
+            int comparison = StrategyScore(x, ms[x]).CompareTo(StrategyScore(y, ms[y]));
+            return comparison != 0 ? comparison : x.CompareTo(y);
+        });
         foreach (int i in ok) if (Probe(host, ip, Strategies[i]) >= 0) return i;
         return -1;
     }
@@ -1164,14 +1187,17 @@ public static class EmyProxy
             string[] ips = Resolve(host);
             if (ips == null) { LogOnce("tunedns", 60, "[!] " + host + " adresi bulunamadı. İnternet bağlantısı var mı?"); return; }
             string ip = ips[0];
+            int previousMs = -1;
+            int previousMethod = Learned;
             if (!force)
             {
                 for (int t = 0; t < 2; t++)
                 {
-                    int r = Probe(host, ips[t % ips.Length], Strategies[Learned]);
+                    int r = Probe(host, ips[t % ips.Length], Strategies[previousMethod]);
                     if (r >= 0)
                     {
-                        SaveLearned(Learned);
+                        if (ShouldRecheck(previousMethod)) { previousMs = r; break; }
+                        SaveLearned(previousMethod);
                         Log("[+] Bağlantı hazır · yöntem: " + Strategies[Learned] + " · " + r + " ms");
                         lastTune = DateTime.Now;
                         return;
@@ -1180,15 +1206,22 @@ public static class EmyProxy
                     if (t == 1) { LogOnce("tunenet", 60, "[!] İnternete ulaşılamıyor. Bağlantı gelince kendiliğinden devam edecek."); return; }
                 }
             }
-            Log("[i] " + Strategies[Learned] + " yöntemi bu hatta geçemedi. Tüm yöntemler deneniyor...");
+            Log(previousMs >= 0
+                ? "[i] Yavaş yöntem için daha kısa bağlantı seçenekleri kontrol ediliyor."
+                : "[i] " + Strategies[Learned] + " yöntemi bu hatta geçemedi. Tüm yöntemler deneniyor...");
             int[] ms = ProbeAll(host, ip, Strategies);
             int best = PickBest(ms, host, ip);
-            if (best < 0 && ips.Length > 1)
+            if (best < 0 && previousMs < 0 && ips.Length > 1)
             {
                 ms = ProbeAll(host, ips[1], Strategies);
                 best = PickBest(ms, host, ips[1]);
             }
             lastTune = DateTime.Now;
+            if (previousMs >= 0 && (best < 0 || !PreferMeasured(best, ms[best], previousMethod, previousMs)))
+            {
+                Log("[+] Bağlantı hazır · yöntem: " + Strategies[previousMethod] + " · " + previousMs + " ms");
+                return;
+            }
             if (best >= 0) { SaveLearned(best); Log("[+] Bağlantı hazır · yöntem: " + Strategies[best] + " · " + ms[best] + " ms"); }
             else LogOnce("tunefail", 60, "[!] Hiçbir yöntem bu hatta geçemedi. Arayüzden \"Bağlantıyı test et\" ile rapor alıp bize gönder.");
         }
@@ -1444,7 +1477,8 @@ public static class EmyProxy
                 if (switchGlobal) SaveLearned(used);
             }
 
-            Log("[+] " + svc + ": " + host + " bağlandı · " + MethodName(used) + " · " + sw.ElapsedMilliseconds + " ms");
+            // Çok sayıda kısa bağlantıda her başarı için dosyayı yeniden açma.
+            LogOnce("connected" + host + used, 10, "[+] " + svc + ": " + host + " bağlandı · " + MethodName(used) + " · kurulum " + sw.ElapsedMilliseconds + " ms");
             server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
             client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
             NetworkStream ss = new NetworkStream(server, true);
@@ -1681,6 +1715,7 @@ public static class EmyProxy
         if (wattpad && DiagnoseService("www.wattpad.com", new List<string> {
             "www.wattpad.com", "api.wattpad.com", "img.wattpad.com" }, ref preferred) != 0) failed++;
         Out("# Sonuç");
+        Out("[i] Yöntemlerdeki ms, TCP/TLS ve HTTPS yanıt süresidir. Oyun veya sesli sohbet pingi ayrıca ölçülür.");
         if (preferred >= 0) SaveLearned(preferred);
         if (failed == 0) Out("[+] Seçili servislerin HTTPS testleri geçti.");
         else Out("[!] " + failed + " serviste kontrol başarısız. Raporu paylaşarak tanıya yardımcı olabilirsin.");
